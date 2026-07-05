@@ -1,6 +1,13 @@
-# TOKENICODE DeepSeek Alpha
+# Tokenicode Remote
 
 ## 更新记录
+
+### Tokenicode Remote（v0.10.12）
+
+- 本仓库独立品牌为 **Tokenicode Remote**，用于与上游分叉分开安装与分发（`com.cznorth.tokenicode-remote`）。
+- 用户配置与会话数据路径仍沿用 **`~/.tokenicode`**，与原版 TOKENICODE 习惯一致。
+- 应用内自动更新端点暂为空，待 [Cznorth/tokenicode-remote](https://github.com/Cznorth/tokenicode-remote) 发布源就绪后再配置。
+- 功能基线继承自 [mistydew/tokenicode-deepseek-alpha](https://github.com/mistydew/tokenicode-deepseek-alpha)（DeepSeek / CC Switch / Skills 等魔改能力保留）。
 
 ### v0.10.12-alpha.1
 
@@ -77,20 +84,25 @@
 - 支持在界面里输入 Ollama 模型名并下载，例如 `qwen2.5-coder:7b`、`deepseek-r1:7b`。
 - 下载模型时显示 Ollama 输出进度。
 - 已安装模型可以一键设为本地 API Provider，自动使用 OpenAI 兼容端点 `http://localhost:11434/v1`。
-- 本机便携版 `D:\TOKENICODE\tokenicode.exe` 已同步更新到 `0.10.2`。
 
 ### v0.10.1-alpha.1
 
-- 将应用内“检查更新”源切换到本仓库 `mistydew/tokenicode-deepseek-alpha`。
+- 将应用内“检查更新”源切换到上游 `mistydew/tokenicode-deepseek-alpha`（**Tokenicode Remote 分叉后已改为独立更新源，见上文**）。
 - 新增本项目自己的 Tauri updater 签名配置。
 - 发布 Windows x64 安装包、便携 exe、zip、`latest.json` 和 SHA256 校验文件。
-- 修复旧更新入口仍指向原版 TOKENICODE 项目的问题。
 
-> 后续每次发布新版，都会在这里继续追加更新说明。
+> 后续每次在本仓库发布新版，都会在这里继续追加更新说明。
 
-一个面向 DeepSeek / CC Switch 使用场景的 TOKENICODE 魔改版。它保留 TOKENICODE 的桌面 GUI、会话管理、文件浏览和 Claude Code CLI 工作流，同时把模型显示、第三方 API、Skills 管理和翻译体验做了更适合本地使用的改造。
+**Tokenicode Remote** 是在 TOKENICODE 桌面 GUI 基础上的独立分叉：保留多会话、文件浏览、Claude Code CLI 工作流，并继承 DeepSeek Alpha 线里的模型映射、第三方 API、Skills 管理与翻译等改造，同时以独立包名与 Bundle ID 安装，避免与上游 Alpha 包冲突。
 
-> 本项目基于 [TOKENICODE](https://github.com/yiliqi78/TOKENICODE) 修改而来。感谢原作者 TinyZ / yiliqi78 以及 TOKENICODE 项目的开源工作。本仓库保留原项目 Apache License 2.0 授权与 attribution，详见 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。
+> 本项目基于 [TOKENICODE](https://github.com/yiliqi78/TOKENICODE) 修改而来；能力基线可参考上游 [tokenicode-deepseek-alpha](https://github.com/mistydew/tokenicode-deepseek-alpha)。感谢原作者 TinyZ / yiliqi78 及 TOKENICODE 开源工作。本仓库保留 Apache License 2.0 与 attribution，详见 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。
+
+## 仓库与远程
+
+| 远程 | 地址 | 说明 |
+| --- | --- | --- |
+| **origin** | `https://github.com/Cznorth/tokenicode-remote.git` | 本仓库（Tokenicode Remote） |
+| **upstream** | `https://github.com/mistydew/tokenicode-deepseek-alpha` | DeepSeek Alpha 功能基线，可用来对比或合并 |
 
 ## 功能亮点
 
@@ -141,9 +153,7 @@
 
 ## 相比原版 TOKENICODE 多了什么
 
-这个仓库不是简单改名版，而是围绕 DeepSeek、CC Switch 和 Codex skills 工作流做了一组定向魔改：
-
-| 方向 | 原版 TOKENICODE | DeepSeek Alpha 魔改版 |
+| 方向 | 原版 TOKENICODE | Tokenicode Remote（含 Alpha 线能力） |
 | --- | --- | --- |
 | 模型显示 | 主要沿用 Claude / Opus / Sonnet / Haiku 等命名 | 显示为 `DeepseekV4Pro`、`DeepseekV4Flash`，并自动映射到真实 API model |
 | CC Switch 适配 | 需要用户自己理解 Claude 名称和代理映射关系 | 内置 DeepSeek V4 Pro / Flash 显示与请求映射，减少填错模型名的问题 |
@@ -154,20 +164,22 @@
 | 主题 | 以原有浅/深色和背景为主 | 新增 VS Code Dark、纯白简约等更偏工作流的界面风格 |
 | 字体 | 字体跟随范围有限，部分小标签仍固定等宽 | 增加字体选择，并让小标签/路径/模型名等区域默认跟随界面字体 |
 | 新对话目录 | 新建对话时容易回到重新选文件夹流程 | 记住上次项目目录，新任务直接进入默认文件夹，并可在输入框下方快速切换 |
-| 发布包 | 需要自行构建或使用原项目发布 | Release 提供 Windows x64 exe / zip 和 SHA256 校验文件 |
+| 安装标识 | 原版 TOKENICODE 包名 | 独立 **Tokenicode Remote** 产品名与 `com.cznorth.tokenicode-remote`，可与 Alpha 版并存 |
 
 ## 下载
 
-请到 GitHub Releases 下载 Windows 便携版：
+请到本仓库 **Releases** 获取构建产物（发布就绪后）：
 
-- `tokenicode-deepseek-alpha-windows-x64.exe`
+- [https://github.com/Cznorth/tokenicode-remote/releases](https://github.com/Cznorth/tokenicode-remote/releases)
 
-下载后双击运行即可。首次运行时请按需要配置 CC Switch / DeepSeek API。
+若尚未发布安装包，可在本地执行 `pnpm tauri build`，产物位于 `src-tauri/target/release/`（Windows 下为 `tokenicode.exe` 或安装程序，具体以构建配置为准）。
+
+首次运行时请按需要配置 CC Switch / DeepSeek API 或其它 Provider。
 
 ## 快速开始
 
-1. 下载 release 里的 Windows exe。
-2. 打开 TOKENICODE。
+1. 从 Releases 下载安装包，或本地构建后运行 exe。
+2. 打开 **Tokenicode Remote**。
 3. 在设置里配置 API Provider，或在 Skills 面板里单独配置翻译 API。
 4. 选择项目文件夹，开始对话。
 
@@ -180,7 +192,7 @@
 | 高质量/复杂任务 | DeepseekV4Pro | `deepseek-v4-pro` |
 | 快速/翻译/轻任务 | DeepseekV4Flash | `deepseek-v4-flash` |
 
-如果你使用 DeepSeek 官方 OpenAI 兼容接口，请以官方实际支持的模型名为准，并在配置里选择 OpenAI 格式。
+如果你使用 DeepSeek 官方 OpenAI 兼容接口，请以官方实际支持的模型名为准，并在配置里选择 OpenAI 格式；Base URL 推荐官网写法 `https://api.deepseek.com`。
 
 ## Skills 翻译 API 配置
 
@@ -208,6 +220,8 @@
 
 ```powershell
 pnpm install
+pnpm dev          # 仅前端
+pnpm tauri dev    # 桌面开发
 pnpm build
 pnpm tauri build
 ```
@@ -215,18 +229,19 @@ pnpm tauri build
 在本机使用 MSVC 环境构建的示例：
 
 ```powershell
-cmd /c "call C:\BuildTools\VC\Auxiliary\Build\vcvars64.bat && set PATH=C:\Users\Administrator\.cargo\bin;%PATH% && cd /d D:\TOKENICODE\TOKENICODE-src && pnpm tauri build"
+cmd /c "call C:\BuildTools\VC\Auxiliary\Build\vcvars64.bat && set PATH=%USERPROFILE%\.cargo\bin;%PATH% && cd /d D:\code\tokenicode-remote && pnpm tauri build"
 ```
 
 如果没有 Tauri 签名私钥，安装包签名阶段可能失败，但 `src-tauri\target\release\tokenicode.exe` 仍会生成。
 
 ## 与原 TOKENICODE 的关系
 
-这是 TOKENICODE 的个人魔改版，主要目标是让本机 DeepSeek / CC Switch / Codex skills 工作流更顺手。核心桌面框架、Claude Code GUI 思路和大量基础功能来自原 TOKENICODE 项目。
+这是 TOKENICODE 的个人分叉：**Tokenicode Remote** 侧重独立安装标识与分发，功能上延续 DeepSeek / CC Switch / Codex skills 工作流。核心桌面框架、Claude Code GUI 思路和大量基础功能来自原 TOKENICODE 项目；Alpha 线改动来自 `mistydew/tokenicode-deepseek-alpha`。
 
-本项目会在源码和文档中保留原项目许可声明。若你需要原版功能、跨平台安装包或官方更新，请优先参考原项目：
+若你需要原版功能、跨平台官方包或上游 Alpha 的发布更新，可参考：
 
-- 原项目仓库：[https://github.com/yiliqi78/TOKENICODE](https://github.com/yiliqi78/TOKENICODE)
+- 原项目：[https://github.com/yiliqi78/TOKENICODE](https://github.com/yiliqi78/TOKENICODE)
+- Alpha 上游：[https://github.com/mistydew/tokenicode-deepseek-alpha](https://github.com/mistydew/tokenicode-deepseek-alpha)
 
 ## 许可证
 
@@ -240,6 +255,7 @@ cmd /c "call C:\BuildTools\VC\Auxiliary\Build\vcvars64.bat && set PATH=C:\Users\
 ## 致谢
 
 - [TOKENICODE](https://github.com/yiliqi78/TOKENICODE)：本项目的基础来源
+- [tokenicode-deepseek-alpha](https://github.com/mistydew/tokenicode-deepseek-alpha)：DeepSeek / Skills 等魔改基线
 - TinyZ / yiliqi78：TOKENICODE 原作者
 - [Tauri](https://tauri.app)：桌面应用框架
 - [React](https://react.dev)：前端 UI 框架
