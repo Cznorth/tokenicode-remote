@@ -144,9 +144,9 @@ async fn preview_forward(app: AppHandle) -> Result<(), String> {
     emit_preview_command(&app, PreviewCommand::Forward)
 }
 
-/// Shared app data directory name — all editions (TOKENICODE / TCAlpha) use the same
-/// directory so they share a single CLI installation and settings.
-const APP_DATA_DIR_NAME: &str = "com.tinyzhuang.tokenicode";
+/// Local app data dir name (CLI/Git installers under %LOCALAPPDATA% etc.).
+/// User config (providers, sessions) stays in ~/.tokenicode via safe_data_dir().
+const APP_DATA_DIR_NAME: &str = "com.cznorth.tokenicode-remote";
 
 /// GCS bucket for Claude Code releases.
 const CLI_GCS_BASE: &str = "https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases";

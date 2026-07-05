@@ -10,7 +10,7 @@ const messages: Record<Locale, Record<string, string>> = {
     // Common
     'common.cancel': '取消',
     'common.confirm': '确认',
-    'confirm.exit': '确定要退出 TOKENICODE 吗？正在运行的任务将被终止。',
+    'confirm.exit': '确定要退出 Tokenicode Remote 吗？正在运行的任务将被终止。',
 
     // Sidebar
     'sidebar.hide': '收起侧栏',
@@ -724,7 +724,7 @@ const messages: Record<Locale, Record<string, string>> = {
     // Common
     'common.cancel': 'Cancel',
     'common.confirm': 'Confirm',
-    'confirm.exit': 'Are you sure you want to quit TOKENICODE? Running tasks will be terminated.',
+    'confirm.exit': 'Are you sure you want to quit Tokenicode Remote? Running tasks will be terminated.',
 
     // Sidebar
     'sidebar.hide': 'Hide sidebar',

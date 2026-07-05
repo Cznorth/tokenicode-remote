@@ -1,10 +1,14 @@
-TOKENICODE DeepSeek Alpha
+Tokenicode Remote
 
 This project is a modified distribution of TOKENICODE.
 
 Original project:
   TOKENICODE
   https://github.com/yiliqi78/TOKENICODE
+
+Upstream fork basis (optional):
+  TOKENICODE DeepSeek Alpha
+  https://github.com/mistydew/tokenicode-deepseek-alpha
 
 Original author / copyright notice:
   Copyright 2025 TinyZ
@@ -13,9 +17,9 @@ The original TOKENICODE project is licensed under the Apache License,
 Version 2.0. This modified project keeps the same license and preserves
 the original attribution.
 
-Major modifications in this fork include:
-  - DeepSeek / CC Switch model naming and API model normalization
-  - Codex skills discovery and de-duplication
-  - Skills metadata translation and SKILL.md preview translation
-  - UI changes for local DeepSeek-oriented workflows
+Maintainer fork: Tokenicode Remote (com.cznorth.tokenicode-remote)
 
+Major modifications in this fork include:
+  - Product branding and bundle identifier for independent installation
+  - Remote session workflows (see useRemoteSession and related UI)
+  - Prior DeepSeek / CC Switch oriented changes from the alpha lineage where retained
