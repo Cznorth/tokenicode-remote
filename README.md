@@ -1,320 +1,319 @@
 # Tokenicode Remote
 
-## 电脑服务端 + 手机/浏览器远程（第一期骨架）
+**电脑跑 Claude Code，手机 / 浏览器当控制台。**
 
-架构方向：**Claude CLI、文件系统、Git 等在电脑上运行**；手机或浏览器通过 HTTP + WebSocket 连接电脑上的服务。
+Claude CLI、工作区文件、Git、Provider 配置都在 **PC** 上执行；**Tauri 桌面**、**浏览器 Web**、**Android APK** 通过 HTTP + WebSocket 连接同一套 `tokenicode-server`（默认 `0.0.0.0:8787`）。
 
-### 启动电脑端 API 服务
+```
+┌─────────────────┐     HTTP / WS      ┌──────────────────────────────┐
+│ 桌面 Tauri      │─── invoke ────────►│ 本机 Claude CLI + 文件系统   │
+│ 浏览器 / Android│─── remote API ───►│ tokenicode-server (Rust)     │
+└─────────────────┘                    └──────────────────────────────┘
+```
+
+| 客户端 | 说明 |
+| --- | --- |
+| **桌面** | 完整能力：原生文件夹对话框、预览、CLI 安装向导等 |
+| **Web** | `pnpm run build:web` 或 `dev --mode web`，连接页填电脑地址 + 令牌 |
+| **Android** | Capacitor 壳，用法同 Web；需自行 `pnpm run android:apk:debug` 或从 Releases 取 APK |
+
+数据与配置目录仍为 **`~/.tokenicode`**（与 TOKENICODE 习惯一致）。访问令牌见 `~/.tokenicode/remote_token` 或环境变量 `TOKENICODE_REMOTE_TOKEN`。
+
+---
+
+## 远程服务（电脑端）
+
+在要跑会话的那台电脑上启动 API：
 
 ```bash
 cd src-tauri
 cargo run --bin tokenicode-server
+# 或 release: cargo build --release --bin tokenicode-server
 ```
 
-环境变量（可选）：
+### 环境变量
 
 | 变量 | 说明 | 默认 |
 |------|------|------|
 | `TOKENICODE_REMOTE_PORT` | 监听端口 | `8787` |
-| `TOKENICODE_REMOTE_HOST` | 绑定地址；仅本机可设为 `127.0.0.1` | `0.0.0.0`（所有网卡） |
-| `TOKENICODE_REMOTE_TOKEN` | Bearer 令牌；未设置时自动生成并写入 `~/.tokenicode/remote_token` | 自动生成 |
-| `TOKENICODE_REMOTE_CORS_ORIGINS` | 逗号分隔的浏览器 Origin 白名单（例 `http://192.168.1.5:1420`） | 无（仅同源/无 Origin 请求） |
-| `TOKENICODE_REMOTE_ENABLE=1` | 在 **Tauri 桌面** 启动时同时拉起内嵌 HTTP（进程管理与独立 `tokenicode-server` 不共享，手机请用二进制服务） | 关 |
+| `TOKENICODE_REMOTE_HOST` | 绑定地址；仅本机可设为 `127.0.0.1` | `0.0.0.0`（局域网可连） |
+| `TOKENICODE_REMOTE_TOKEN` | Bearer 令牌；未设置则生成并写入 `~/.tokenicode/remote_token` | 自动生成 |
+| `TOKENICODE_REMOTE_CORS_ORIGINS` | （预留）逗号分隔 Origin 白名单 | 当前实现为 **允许任意 Origin**，鉴权靠令牌 |
+| `TOKENICODE_REMOTE_ENABLE=1` | Tauri 桌面启动时**额外**拉起内嵌 HTTP（与独立 `tokenicode-server` **不共享**进程表；手机请用独立二进制） | 关 |
 
-健康检查：`GET http://127.0.0.1:8787/api/health`
+健康检查：
 
-### Web 客户端
+- 本机：`GET http://127.0.0.1:8787/api/health`
+- 手机 / 其他设备：`GET http://<电脑局域网IP>:8787/api/health`
+
+Provider 优先从 **CC Switch**（`~/.cc-switch/cc-switch.db`）等本机配置读取，与桌面逻辑一致。
+
+### 远程已支持（摘要）
+
+- 会话：启动 / stdin / 杀进程 / 权限与控制协议（WebSocket 流）
+- 文件：目录树、`list-dir`（Windows **此电脑 / 多盘符** 选项目文件夹）
+- 元数据：`/api/meta/home`、最近项目列表、加载历史会话 JSONL
+- Web / 移动端：`getCapabilities()` 对不可用桌面能力降级
+
+**仍在完善**：部分设置写回、`/api/providers` POST、内嵌服务与桌面共享 `ProcessManager`、移动端布局细节等。
+
+---
+
+## Web 客户端
 
 ```bash
 pnpm install
-pnpm run build:web   # 或 pnpm dev --mode web
+pnpm run build:web   # 静态资源在 dist/
+pnpm dev --mode web  # 开发，默认 http://localhost:1420
 ```
 
-浏览器打开后先进入 **连接页**，填写电脑服务地址（如 `http://192.168.x.x:8787`）与可选令牌。
+浏览器打开后进入 **连接页**，填写：
 
-### Android APK（Capacitor）
+- 服务地址：`http://192.168.x.x:8787`（与电脑同一局域网）
+- 令牌：与 `remote_token` 或 `TOKENICODE_REMOTE_TOKEN` 一致
 
-手机端为 **Web 远程壳**：不内置 Claude CLI，需电脑运行 `tokenicode-server`（默认 `0.0.0.0:8787`），与浏览器用法相同。
+---
 
-**环境**：JDK 17+、Android SDK（Android Studio 安装即可）。首次需接受 SDK 许可。
+## Android APK（Capacitor）
+
+APK **不内置** Claude；必须先在同一 Wi‑Fi 下运行电脑端 `tokenicode-server`，再在 App 里填地址与令牌。
+
+### 环境
+
+- **Android SDK**（安装 [Android Studio](https://developer.android.com/studio) 即可）
+- 构建需 **JDK 21**（可用 Android Studio 自带 JBR；系统若为 Java 17，见下方 `local.properties.example`）
+
+### 首次本机构建
 
 ```bash
 pnpm install
+cp android/local.properties.example android/local.properties
+# 编辑 local.properties 中的 sdk.dir 为本机 SDK 路径
 pnpm run android:apk:debug
 ```
 
 产物：`android/app/build/outputs/apk/debug/app-debug.apk`。
 
-- 日常开发：`pnpm run build:android` 同步前端到 `android/`；用 Android Studio 打开 `android/` 目录调试。
-- 发布签名包：在 Android Studio 中 **Build → Generate Signed Bundle / APK**，或配置 `android/app/build.gradle` 的 signingConfigs 后执行 `gradlew assembleRelease`。
+| 命令 | 作用 |
+|------|------|
+| `pnpm run build:android` | `build:web` + `cap sync android` |
+| `pnpm run android:open` | 用 Android Studio 打开 `android/` |
+| `pnpm run android:apk:debug` | 同步并 `assembleDebug` |
 
-### 前端 bridge
+- **发布签名包**：Android Studio → **Build → Generate Signed Bundle / APK**
+- **Gradle 拉依赖失败**：可在本机 `android/gradle.properties` 配置 HTTP 代理（勿提交含个人路径的 `local.properties`）；仓库内 `gradle.properties` 含可选 `127.0.0.1:7890` 示例，不需要请注释
+- **cleartext HTTP**：Manifest 已允许，便于连局域网 `http://` 服务
 
-业务代码统一从 `src/lib/bridge` 引用 `bridge` 与事件监听函数；桌面 Tauri 走 `invoke`，Web 走 `remote-bridge`（fetch + WebSocket）。
+---
 
-**M2（当前）**：强制令牌、`/api/providers` 脱敏 `apiKey`、CORS 可配置；远程 `start/stdin/kill/permission/control` + WebSocket 流；Web 端 `getCapabilities()` 降级桌面功能；连接页必填 Token。
+## 前端 bridge
 
-**待做**：`list_recent_projects` 远程 API、桌面与内嵌服务共享 `ProcessManager`、`ServeDir` 静态资源、移动端抽屉布局精修。
+业务统一从 `src/lib/bridge` 引用 `bridge` 与事件监听；桌面走 Tauri `invoke`，Web / Android 走 `remote-bridge`（fetch + WebSocket）。
 
 ---
 
 ## 更新记录
 
+### Tokenicode Remote — 远程与 Android（近期）
+
+- **`tokenicode-server` 默认绑定 `0.0.0.0:8787`**，手机 / 平板可通过局域网 IP 连接
+- **Capacitor 7 Android 工程**：`pnpm run android:apk:debug` 打调试包；Web 远程模式 `base: './'` 适配 APK 内资源
+- **远程文件夹选择器（Windows 服务端）**：「此电脑」列出 C: / D: … 各盘符；输入栏 / 侧栏添加项目走同一选择器
+- CORS：**允许任意 Origin**；安全依赖 **Bearer 令牌**（连接页必填）
+- Provider / 代理：第三方 `ANTHROPIC_BASE_URL` 时避免误注入本机 Clash 代理导致 502（见服务端日志）
+
 ### Tokenicode Remote（v0.10.12）
 
-- 本仓库独立品牌为 **Tokenicode Remote**，用于与上游分叉分开安装与分发（`com.cznorth.tokenicode-remote`）。
-- 用户配置与会话数据路径仍沿用 **`~/.tokenicode`**，与原版 TOKENICODE 习惯一致。
-- 应用内自动更新端点暂为空，待 [Cznorth/tokenicode-remote](https://github.com/Cznorth/tokenicode-remote) 发布源就绪后再配置。
-- 功能基线继承自 [mistydew/tokenicode-deepseek-alpha](https://github.com/mistydew/tokenicode-deepseek-alpha)（DeepSeek / CC Switch / Skills 等魔改能力保留）。
+- 本仓库独立品牌 **Tokenicode Remote**（`com.cznorth.tokenicode-remote`），与上游分叉分开安装
+- 配置与会话路径 **`~/.tokenicode`**
+- 应用内更新端点暂空，待 [Cznorth/tokenicode-remote Releases](https://github.com/Cznorth/tokenicode-remote/releases) 配置
+- 功能基线继承 [mistydew/tokenicode-deepseek-alpha](https://github.com/mistydew/tokenicode-deepseek-alpha)
 
 ### v0.10.12-alpha.1
 
-- 修正上一版对 DeepSeek OpenAI `base_url` 的处理：官网写法 `https://api.deepseek.com` 会请求 `/chat/completions`，不再强行补 `/v1`。
-- 保留 `/v1` 兼容：如果用户显式填写 `https://api.deepseek.com/v1`，仍会请求 `/v1/chat/completions`。
-- 翻译配置面板说明同步改为 DeepSeek 官网写法，避免误导用户改成非官网 URL。
+- 修正 DeepSeek OpenAI `base_url`：`https://api.deepseek.com` 不再强行补 `/v1`
+- 显式 `/v1` 仍兼容
 
 ### v0.10.11-alpha.1
 
-- 修复 Skills 翻译 API 的 OpenAI/DeepSeek Base URL 拼接兼容性，支持裸 base URL、`/v1` 和完整 `/chat/completions` 地址。
-- 翻译请求增加 `Accept-Encoding: identity`，减少代理或网关压缩响应导致的 `error decoding response body`。
-- 翻译配置面板补充 Base URL / Proxy URL 说明，明确 Proxy URL 只是网络代理地址，通常可以留空。
-- 响应读取失败时会给出更明确的排查提示，方便定位 Base URL、代理或网关改写问题。
+- Skills 翻译 API Base URL / 代理兼容性；`Accept-Encoding: identity` 等
 
 ### v0.10.10-alpha.1
 
-- 修复切换 Provider 后仍保留旧模型选择的问题，避免把 `gemma4:12b` 这类本地模型名发给 DeepSeek / CC Switch 接口。
-- 模型解析现在会严格跟随当前激活 Provider：当前选择不属于该 Provider 时，会回退到当前 Provider 的已配置模型映射。
-- 底部模型下拉会在 Provider 变化后自动切换到当前 Provider 可用模型，减少 UI 显示和实际请求模型不一致。
+- 切换 Provider 后模型选择跟随当前 Provider
 
 ### v0.10.9-alpha.1
 
-- 左侧边栏新增“添加文件夹”入口，可以像 Codex 一样直接选择现有文件夹并创建项目。
-- 选择文件夹后会立即切换工作目录，并在会话列表中生成对应项目分组，不需要先进入欢迎页重新选择。
-- “新任务”和“添加文件夹”复用同一套 draft 创建逻辑，减少不同入口行为不一致。
+- 侧栏「添加文件夹」、新任务与添加文件夹统一 draft 逻辑
 
 ### v0.10.8-alpha.1
 
-- 自动 compact 阈值改为可在设置中手动调整，不再只能跟随写死的 160K / 800K。
-- 设置页新增 “自动 compact 阈值” 输入框，单位为 K tokens，并提供 160K、400K、800K、950K 快捷按钮。
-- 手动修改阈值会对当前会话立即生效；只有“上下文窗口”声明仍用于 200K / 1M 的容量显示和 Claude Code 子进程 compact window。
+- 设置中可调自动 compact 阈值（K tokens）
 
 ### v0.10.7-alpha.1
 
-- 新增“上下文窗口”设置，可在“标准 200K”和“声明 1M”之间切换。
-- 选择“声明 1M”后，前端上下文仪表盘按 1,000,000 tokens 计算，自动 compact 阈值从 160K 提升到 800K。
-- 自动 compact 不再写死 160K，而是跟随当前会话启动时的上下文窗口快照。
-- 启动 Claude Code 子进程时会显式传入上下文窗口，并为 1M 模型设置 `CLAUDE_CODE_AUTO_COMPACT_WINDOW=1000000`，避免 CLI 仍按 200K 提前压缩。
+- 上下文窗口 200K / 声明 1M；1M 时 compact 阈值与 CLI 环境变量联动
 
 ### v0.10.6-alpha.1
 
-- 新增聊天区右侧轮次时间线：每一轮用户提问都会生成一个编号节点，点击即可跳转到对应轮次。
-- 新增更清楚的“最新”跳转按钮：翻看旧消息后可以一键回到消息底部。
-- 时间线会跟随滚动高亮当前所在轮次，长对话中定位上下文更快。
-- 轮次跳转复用现有 rewind 的轮次解析逻辑，保证“第几轮”的判断和回退功能一致。
+- 聊天区轮次时间线与「最新」跳转
 
 ### v0.10.5-alpha.1
 
-- 新增输入框底部 Claude Code 权限模式切换器，不再需要去命令行里手动切换。
-- `Code` 模式改名为“标准自动”：自动接受代码编辑，敏感操作仍按 Claude Code 权限规则确认。
-- `Bypass` 模式改名为“全自动”：跳过权限检查，适合你确认环境安全时使用。
-- 会话启动和新任务预热都会记录当前模式、模型、思考等级和 Provider 快照，避免 UI 显示和实际 CLI 进程权限不一致。
-- 如果你在已有会话中切换“标准自动 / 全自动 / 询问 / 计划”，下一次发送会自动丢弃旧权限进程并用新模式启动，不需要手动重启 Claude Code。
+- 输入栏权限模式切换（标准自动 / 全自动 / 询问 / 计划）
 
 ### v0.10.4-alpha.1
 
-- 紧急修复：点击左侧“新任务”后不再只取消选中旧会话，而是创建干净的新 draft 会话。
-- 修复新任务输入栏在没有 active session 时第一条消息可能无法正确发送的问题。
-- 输入栏提交时增加兜底：如果没有当前会话但已有工作目录，会自动创建新 draft 并读取编辑器中的当前文本。
-- 修复无 active Provider 时未知残留模型名会被原样发给 API 的问题；现在会回退到 `deepseek-v4-flash`，避免 `Model does not exist`。
+- 新任务 draft、无 Provider 时模型回退等修复
 
 ### v0.10.3-alpha.1
 
-- MCP 设置页打开时会自动扫描本机已安装/已配置的 MCP。
-- 支持扫描 `~/.claude.json` 全局 MCP、Claude 项目级 MCP、`~/.mcp.json` 和 Codex 的 `~/.codex/config.toml`。
-- 扫描结果会显示来源、命令和环境变量数量，不直接展示环境变量值。
-- 对当前 TOKENICODE 尚未导入的 MCP，会显示“导入”按钮；也可以一键导入全部未导入项。
-- 同名 MCP 默认跳过，避免覆盖已有手动配置。
+- MCP 设置页扫描与导入
 
 ### v0.10.2-alpha.1
 
-- 新增“本地模型”设置页。
-- 支持检测本机 Ollama 服务与已安装模型。
-- 支持在界面里输入 Ollama 模型名并下载，例如 `qwen2.5-coder:7b`、`deepseek-r1:7b`。
-- 下载模型时显示 Ollama 输出进度。
-- 已安装模型可以一键设为本地 API Provider，自动使用 OpenAI 兼容端点 `http://localhost:11434/v1`。
+- 本地 Ollama 模型页
 
 ### v0.10.1-alpha.1
 
-- 将应用内“检查更新”源切换到上游 `mistydew/tokenicode-deepseek-alpha`（**Tokenicode Remote 分叉后已改为独立更新源，见上文**）。
-- 新增本项目自己的 Tauri updater 签名配置。
-- 发布 Windows x64 安装包、便携 exe、zip、`latest.json` 和 SHA256 校验文件。
+- 更新源与 Windows 发布产物（分叉后更新源已独立，见上文）
 
-> 后续每次在本仓库发布新版，都会在这里继续追加更新说明。
+> 后续版本继续在本节追加说明。
 
-**Tokenicode Remote** 是在 TOKENICODE 桌面 GUI 基础上的独立分叉：保留多会话、文件浏览、Claude Code CLI 工作流，并继承 DeepSeek Alpha 线里的模型映射、第三方 API、Skills 管理与翻译等改造，同时以独立包名与 Bundle ID 安装，避免与上游 Alpha 包冲突。
+**Tokenicode Remote** 在 TOKENICODE 桌面 GUI 上增加独立分发标识，并保留 DeepSeek / CC Switch / Skills 等 Alpha 线能力。详见 [LICENSE](LICENSE)、[NOTICE](NOTICE)。
 
-> 本项目基于 [TOKENICODE](https://github.com/yiliqi78/TOKENICODE) 修改而来；能力基线可参考上游 [tokenicode-deepseek-alpha](https://github.com/mistydew/tokenicode-deepseek-alpha)。感谢原作者 TinyZ / yiliqi78 及 TOKENICODE 开源工作。本仓库保留 Apache License 2.0 与 attribution，详见 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。
+> 基于 [TOKENICODE](https://github.com/yiliqi78/TOKENICODE) 与 [tokenicode-deepseek-alpha](https://github.com/mistydew/tokenicode-deepseek-alpha)。感谢 TinyZ / yiliqi78 及开源社区。
+
+---
 
 ## 仓库与远程
 
 | 远程 | 地址 | 说明 |
 | --- | --- | --- |
-| **origin** | `https://github.com/Cznorth/tokenicode-remote.git` | 本仓库（Tokenicode Remote） |
-| **upstream** | `https://github.com/mistydew/tokenicode-deepseek-alpha` | DeepSeek Alpha 功能基线，可用来对比或合并 |
+| **origin** | `https://github.com/Cznorth/tokenicode-remote.git` | 本仓库 |
+| **upstream** | `https://github.com/mistydew/tokenicode-deepseek-alpha` | Alpha 功能基线 |
+
+---
 
 ## 功能亮点
 
+- **远程控制台（本仓库重点）**
+  - PC 常驻 `tokenicode-server`，手机浏览器 / Android 连同一 API
+  - 多会话流式输出、权限卡片、远程选工作目录（含 Windows 多盘符）
+  - 与桌面共用 CC Switch / `~/.tokenicode` Provider 逻辑（读请求在服务端执行）
+
 - **DeepSeek / CC Switch 适配**
-  - 界面模型名改为 `DeepseekV4Pro` / `DeepseekV4Flash`
-  - 实际 API 请求自动映射为 `deepseek-v4-pro` / `deepseek-v4-flash`
-  - 兼容旧的 Claude/Fable/Opus/Sonnet/Haiku 显示名，自动归一到 DeepSeek 模型
+  - 界面 `DeepseekV4Pro` / `DeepseekV4Flash` → API `deepseek-v4-pro` / `deepseek-v4-flash`
+  - 兼容旧 Claude 显示名归一
 
 - **独立 Provider 配置**
-  - 支持 Anthropic 格式和 OpenAI 兼容格式
-  - 支持自定义 Base URL、API Key、模型映射和代理
-  - 适合接入 CC Switch、DeepSeek 兼容代理、第三方模型网关
+  - Anthropic / OpenAI 兼容、Base URL、模型映射、代理
 
 - **Codex Skills 面板**
-  - 自动扫描本机已安装的 Codex/Agent skills
-  - 支持 `.codex/skills`、`.agents/skills`、`.claude/skills` 和插件缓存
-  - 自动去重，避免插件缓存和本地目录重复显示
-  - 可查看、编辑、启用/禁用、复制、定位 skill 文件
+  - 扫描、去重、编辑、启用/禁用、翻译预览
 
-- **Skills 翻译**
-  - 技能列表名称和简介可调用独立翻译 API 翻译为中文
-  - `SKILL.md` 预览正文也可一键翻译
-  - 翻译只影响预览，不会修改原始 skill 文件
-  - 翻译结果本地缓存，减少重复 API 调用
+- **内置网页预览**（桌面）
 
-- **内置网页预览**
-  - 右侧边栏新增 Preview 面板，可直接打开网页、localhost 和本地预览地址
-  - 支持后退、前进、刷新、外部浏览器打开
-  - 提供 Tauri 预览控制命令，方便后续接入 AI/MCP 工具调用
+- **主题与字体**、**新对话目录记忆**、**桌面工作流**（文件树、回退、导出等）
 
-- **界面主题与字体优化**
-  - 新增 VS Code Dark 黑暗界面，接近 VS Code 的深色工作区观感
-  - 新增纯白简约风格，适合喜欢干净白底界面的用户
-  - 支持界面字体切换，可选择微软雅黑、系统字体、思源黑体、霞鹜文楷和等宽字体
-  - 默认让路径、模型名、小标签等原本等宽字体区域跟随界面字体，减少中英文/拼音混排时的割裂感
+## 相比原版 TOKENICODE
 
-- **更顺手的新对话流程**
-  - 记住上一次选择的项目文件夹，作为新对话的默认工作目录
-  - 点击“新任务”不再强制回到欢迎页重新选择文件夹
-  - 输入框底部新增文件夹选择按钮，可以像 Codex 一样在对话区快速切换项目目录
-
-- **桌面工作流**
-  - Tauri 2 + React 19 桌面应用
-  - 内置文件浏览、Markdown/HTML/SVG/PDF/图片预览
-  - CodeMirror 编辑器，支持多种语言语法高亮
-  - 会话历史、归档、置顶、导出、AI 标题生成
-  - 支持计划模式、权限模式、回退和文件恢复
-
-## 相比原版 TOKENICODE 多了什么
-
-| 方向 | 原版 TOKENICODE | Tokenicode Remote（含 Alpha 线能力） |
+| 方向 | 原版 TOKENICODE | Tokenicode Remote |
 | --- | --- | --- |
-| 模型显示 | 主要沿用 Claude / Opus / Sonnet / Haiku 等命名 | 显示为 `DeepseekV4Pro`、`DeepseekV4Flash`，并自动映射到真实 API model |
-| CC Switch 适配 | 需要用户自己理解 Claude 名称和代理映射关系 | 内置 DeepSeek V4 Pro / Flash 显示与请求映射，减少填错模型名的问题 |
-| Provider 配置 | 更偏原始 Claude Code 使用方式 | 增加独立 Provider 管理，支持 Anthropic / OpenAI 兼容格式、Base URL、API Key、模型映射、代理 |
-| Skills 面板 | 原版没有面向 Codex skills 的完整管理面板 | 可以扫描、去重、查看、编辑、启用/禁用本机 Codex/Agent skills |
-| Skills 翻译 | 需要自己读英文 `SKILL.md` | 可以调用独立翻译 API 翻译技能列表和 `SKILL.md` 预览正文，且只改预览不改原文件 |
-| Preview 工具 | 没有内置网页预览控制面板 | 右侧新增 Preview，可打开网页、localhost、本地页面，并为后续 AI 控制预留命令 |
-| 主题 | 以原有浅/深色和背景为主 | 新增 VS Code Dark、纯白简约等更偏工作流的界面风格 |
-| 字体 | 字体跟随范围有限，部分小标签仍固定等宽 | 增加字体选择，并让小标签/路径/模型名等区域默认跟随界面字体 |
-| 新对话目录 | 新建对话时容易回到重新选文件夹流程 | 记住上次项目目录，新任务直接进入默认文件夹，并可在输入框下方快速切换 |
-| 安装标识 | 原版 TOKENICODE 包名 | 独立 **Tokenicode Remote** 产品名与 `com.cznorth.tokenicode-remote`，可与 Alpha 版并存 |
+| 远程控制 | 无官方手机控制台 | `tokenicode-server` + Web / Android |
+| 模型 / Provider | 偏 Claude 原生 | DeepSeek 映射 + CC Switch + 多 Provider |
+| Skills | 无完整 Codex 面板 | 扫描、翻译、管理 |
+| 安装标识 | 原版包名 | `com.cznorth.tokenicode-remote` |
+
+（其余主题、字体、Preview 等差异见历史更新说明。）
+
+---
 
 ## 下载
 
-请到本仓库 **Releases** 获取构建产物（发布就绪后）：
+- **桌面 Windows**： [Releases](https://github.com/Cznorth/tokenicode-remote/releases)（就绪后）或本地 `pnpm tauri build` → `src-tauri/target/release/`
+- **Android 调试包**：本地 `pnpm run android:apk:debug`，或 Releases 中的 `app-debug.apk`（若已上传）
+- **Web**：自行 `pnpm run build:web` 部署 `dist/`，或 `pnpm dev --mode web` 开发
 
-- [https://github.com/Cznorth/tokenicode-remote/releases](https://github.com/Cznorth/tokenicode-remote/releases)
+首次使用请配置 Provider；远程客户端还需电脑端服务与令牌。
 
-若尚未发布安装包，可在本地执行 `pnpm tauri build`，产物位于 `src-tauri/target/release/`（Windows 下为 `tokenicode.exe` 或安装程序，具体以构建配置为准）。
-
-首次运行时请按需要配置 CC Switch / DeepSeek API 或其它 Provider。
+---
 
 ## 快速开始
 
-1. 从 Releases 下载安装包，或本地构建后运行 exe。
-2. 打开 **Tokenicode Remote**。
-3. 在设置里配置 API Provider，或在 Skills 面板里单独配置翻译 API。
-4. 选择项目文件夹，开始对话。
+### 只用桌面（本机 Claude）
+
+1. 安装并打开 **Tokenicode Remote**（Tauri）。
+2. 设置里配置 API Provider。
+3. 选择项目文件夹，开始对话。
+
+### 手机 / 平板遥控电脑上的 Claude
+
+1. 在 **电脑** 上：`cargo run --bin tokenicode-server`（记下局域网 IP 与 `remote_token`）。
+2. 在 **手机** 安装 APK 或用浏览器打开 Web 构建页。
+3. 连接页填写 `http://<电脑IP>:8787` 与令牌。
+4. 添加项目文件夹（远程列表可浏览电脑磁盘）、新建任务、发消息。
 
 ### DeepSeek / CC Switch 模型建议
 
-如果你的网关支持本项目当前的 DeepSeek V4 命名：
-
-| 用途 | 显示名 | 实际 API model |
+| 用途 | 显示名 | API model |
 | --- | --- | --- |
-| 高质量/复杂任务 | DeepseekV4Pro | `deepseek-v4-pro` |
-| 快速/翻译/轻任务 | DeepseekV4Flash | `deepseek-v4-flash` |
+| 高质量 | DeepseekV4Pro | `deepseek-v4-pro` |
+| 快速 | DeepseekV4Flash | `deepseek-v4-flash` |
 
-如果你使用 DeepSeek 官方 OpenAI 兼容接口，请以官方实际支持的模型名为准，并在配置里选择 OpenAI 格式；Base URL 推荐官网写法 `https://api.deepseek.com`。
+官方 OpenAI 兼容：`https://api.deepseek.com`（不必强行加 `/v1`）。
 
-## Skills 翻译 API 配置
+---
 
-打开右侧 **技能** 面板，点击右上角齿轮按钮：
+## Skills 翻译 API
 
-- `Anthropic` / `OpenAI`：选择接口格式
-- `Base URL`：填写 API 地址，例如 CC Switch 或 DeepSeek 网关地址
-- `API Key`：填写密钥
-- `Model`：建议填写快速模型，例如 `deepseek-v4-flash`
-- `Proxy URL`：可选，通常留空；仅需要代理时填写 `http://127.0.0.1:7890` 这类地址
+技能面板齿轮：**Anthropic / OpenAI**、Base URL、API Key、Model（如 `deepseek-v4-flash`）、可选 Proxy URL。
 
-配置后点击 `译` 即可翻译技能列表。打开 `SKILL.md` 预览时，也可以点击右上角 `译` 翻译正文。
+---
 
 ## 本地开发
 
-环境要求：
+环境：**Node.js**、**pnpm**、**Rust**、Tauri 2（桌面）、Android SDK（APK）。
 
-- Node.js
-- pnpm
-- Rust
-- Tauri 2 构建环境
-- Windows 打包需要 MSVC Build Tools
-
-常用命令：
-
-```powershell
+```bash
 pnpm install
-pnpm dev          # 仅前端
-pnpm tauri dev    # 桌面开发
-pnpm build
+
+# 桌面
+pnpm tauri dev
 pnpm tauri build
+
+# Web 远程 UI
+pnpm dev --mode web
+pnpm run build:web
+
+# Android
+pnpm run android:apk:debug
 ```
 
-在本机使用 MSVC 环境构建的示例：
-
-```powershell
-cmd /c "call C:\BuildTools\VC\Auxiliary\Build\vcvars64.bat && set PATH=%USERPROFILE%\.cargo\bin;%PATH% && cd /d D:\code\tokenicode-remote && pnpm tauri build"
+```bash
+# 仅远程 API（无窗口）
+cd src-tauri && cargo run --bin tokenicode-server
 ```
 
-如果没有 Tauri 签名私钥，安装包签名阶段可能失败，但 `src-tauri\target\release\tokenicode.exe` 仍会生成。
+Windows MSVC 打包示例见历史文档；无签名私钥时安装包签名可能失败，但 `tokenicode.exe` 仍会生成。
+
+---
 
 ## 与原 TOKENICODE 的关系
 
-这是 TOKENICODE 的个人分叉：**Tokenicode Remote** 侧重独立安装标识与分发，功能上延续 DeepSeek / CC Switch / Codex skills 工作流。核心桌面框架、Claude Code GUI 思路和大量基础功能来自原 TOKENICODE 项目；Alpha 线改动来自 `mistydew/tokenicode-deepseek-alpha`。
+个人分叉：**Tokenicode Remote** = 独立品牌 + **局域网远程会话** + Alpha 线 DeepSeek / Skills。上游：
 
-若你需要原版功能、跨平台官方包或上游 Alpha 的发布更新，可参考：
+- [TOKENICODE](https://github.com/yiliqi78/TOKENICODE)
+- [tokenicode-deepseek-alpha](https://github.com/mistydew/tokenicode-deepseek-alpha)
 
-- 原项目：[https://github.com/yiliqi78/TOKENICODE](https://github.com/yiliqi78/TOKENICODE)
-- Alpha 上游：[https://github.com/mistydew/tokenicode-deepseek-alpha](https://github.com/mistydew/tokenicode-deepseek-alpha)
+---
 
 ## 许可证
 
-本项目沿用原项目的 **Apache License 2.0**。
-
-请阅读：
-
-- [LICENSE](LICENSE)
-- [NOTICE](NOTICE)
+**Apache License 2.0** — [LICENSE](LICENSE)、[NOTICE](NOTICE)
 
 ## 致谢
 
-- [TOKENICODE](https://github.com/yiliqi78/TOKENICODE)：本项目的基础来源
-- [tokenicode-deepseek-alpha](https://github.com/mistydew/tokenicode-deepseek-alpha)：DeepSeek / Skills 等魔改基线
-- TinyZ / yiliqi78：TOKENICODE 原作者
-- [Tauri](https://tauri.app)：桌面应用框架
-- [React](https://react.dev)：前端 UI 框架
-- Claude Code / Codex skills 生态：提供 agent 工作流基础
+- [TOKENICODE](https://github.com/yiliqi78/TOKENICODE) / [tokenicode-deepseek-alpha](https://github.com/mistydew/tokenicode-deepseek-alpha)
+- [Tauri](https://tauri.app)、[React](https://react.dev)、[Capacitor](https://capacitorjs.com)
+- Claude Code / Codex skills 生态
