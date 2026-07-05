@@ -644,15 +644,26 @@ export function ChatPanel() {
 
   // Keep message list padding in sync with fixed mobile input bar height
   useEffect(() => {
+    const root = document.documentElement;
+    const clearInputHeightVar = () => {
+      root.style.removeProperty('--tokenicode-mobile-input-height');
+    };
+
     if (!isMobileLayout || !showInputBar) {
       setMobileInputInset(0);
+      clearInputHeightVar();
       return;
     }
     const dock = mobileInputDockRef.current;
-    if (!dock) return;
+    if (!dock) {
+      clearInputHeightVar();
+      return;
+    }
     const measure = () => {
       const h = dock.getBoundingClientRect().height;
-      setMobileInputInset(Math.ceil(h) + 8);
+      const inset = Math.ceil(h) + 8;
+      setMobileInputInset(inset);
+      root.style.setProperty('--tokenicode-mobile-input-height', `${Math.ceil(h)}px`);
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -661,6 +672,7 @@ export function ChatPanel() {
     return () => {
       ro.disconnect();
       window.removeEventListener('resize', measure);
+      clearInputHeightVar();
     };
   }, [isMobileLayout, showInputBar]);
 

@@ -446,7 +446,7 @@ function App() {
             aria-hidden
           />
           <aside
-            className="fixed inset-y-0 left-0 z-50 w-[min(88vw,320px)] max-w-full
+            className="fixed inset-y-0 left-0 z-[520] w-[min(88vw,320px)] max-w-full
               flex flex-col min-h-0 overflow-hidden
               bg-bg-sidebar border-r border-border-subtle shadow-2xl
               animate-in slide-in-from-left duration-200"

@@ -1290,6 +1290,15 @@ body,
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
 }
 
+/* When mobile input dock is measured, lift sidebar footer above the fixed input bar */
+@media (max-width: 1023px) {
+  .tokenicode-mobile-sidebar {
+    padding-bottom: calc(
+      var(--tokenicode-mobile-input-height, 0px) + max(0.75rem, env(safe-area-inset-bottom, 0px))
+    );
+  }
+}
+
 /* Fixed chat input on phone — above decorative skin overlays (z-60) and side drawers */
 .tokenicode-mobile-input-dock {
   -webkit-transform: translateZ(0);
