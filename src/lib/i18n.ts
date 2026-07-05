@@ -33,6 +33,9 @@ const messages: Record<Locale, Record<string, string>> = {
     'chat.welcome': `欢迎使用 ${APP_NAME}`,
     'chat.welcomeWithProject': '开始与 DeepSeek 协作，CLI 会话在后台无缝运行。',
     'chat.welcomeNoProject': '选择一个项目文件夹以开始。',
+    'files.openOnDesktopOnly': '文件预览请在桌面端或宽屏下使用',
+    'mobile.approvalTitle': '需要你的确认',
+    'mobile.statusRunning': '运行中',
 
     // InputBar
     'input.working': 'DeepSeek 正在工作...',
@@ -196,6 +199,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'remoteFolderPicker.title': '选择电脑上的项目文件夹',
     'remoteFolderPicker.hint': '浏览电脑端目录，点击文件夹进入，选好后点「使用此文件夹」。',
     'remoteFolderPicker.up': '上一级',
+    'remoteFolderPicker.thisPc': '此电脑',
     'remoteFolderPicker.loading': '正在加载…',
     'remoteFolderPicker.empty': '此目录下没有子文件夹',
     'remoteFolderPicker.cancel': '取消',
@@ -342,6 +346,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'welcome.newChat': '选择文件夹',
     'welcome.subtitle': '选择一个项目文件夹以开始',
     'welcome.recentProjects': '最近项目',
+    'welcome.mobileHint': '也可点左上角菜单打开侧栏添加项目',
 
     // Settings
     'settings.title': '设置',
@@ -760,6 +765,9 @@ const messages: Record<Locale, Record<string, string>> = {
     'chat.welcome': `Welcome to ${APP_NAME}`,
     'chat.welcomeWithProject': 'Start working with DeepSeek. Your CLI session runs seamlessly in the background.',
     'chat.welcomeNoProject': 'Select a project folder to get started.',
+    'files.openOnDesktopOnly': 'Open files on desktop or in a wider layout',
+    'mobile.approvalTitle': 'Your response needed',
+    'mobile.statusRunning': 'Running',
 
     // InputBar
     'input.working': 'DeepSeek is working...',
@@ -923,6 +931,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'remoteFolderPicker.title': 'Choose project folder on your computer',
     'remoteFolderPicker.hint': 'Browse directories on the computer. Open a folder, then choose “Use this folder”.',
     'remoteFolderPicker.up': 'Parent folder',
+    'remoteFolderPicker.thisPc': 'This PC',
     'remoteFolderPicker.loading': 'Loading…',
     'remoteFolderPicker.empty': 'No subfolders here',
     'remoteFolderPicker.cancel': 'Cancel',
@@ -1069,6 +1078,7 @@ const messages: Record<Locale, Record<string, string>> = {
     'welcome.newChat': 'Select Folder',
     'welcome.subtitle': 'Select a project folder to get started',
     'welcome.recentProjects': 'Recent Projects',
+    'welcome.mobileHint': 'Or use the menu (top left) to open the sidebar and add a project',
 
     // Settings
     'settings.title': 'Settings',

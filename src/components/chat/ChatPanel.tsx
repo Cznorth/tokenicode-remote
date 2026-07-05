@@ -30,6 +30,8 @@ import { AiAvatar } from '../shared/AiAvatar';
 import { displayDeepSeekModelName } from '../../lib/deepseek-models';
 import { parseTurns, type Turn } from '../../lib/turns';
 import { useIsMobileLayout } from '../../hooks/useIsMobileLayout';
+import { useVisualViewportKeyboardOffset } from '../../hooks/useVisualViewportKeyboardOffset';
+import { showToast } from '../shared/Toast';
 
 /** Shared plan panel toggle — used by ChatPanel (panel) and InputBar (button) */
 export const usePlanPanelStore = create<{
@@ -485,6 +487,7 @@ export function ChatPanel() {
   const directoryMissing = useFileStore((s) => s.directoryMissing);
   const showInputBar =
     !!workingDirectory && (isTauriRuntime() ? !directoryMissing : true);
+  useVisualViewportKeyboardOffset(isMobileLayout && showInputBar);
   const activeProvider = useProviderStore((s) => {
     if (!s.activeProviderId) return null;
     return s.providers.find((p) => p.id === s.activeProviderId) ?? null;
@@ -514,13 +517,17 @@ export function ChatPanel() {
     const onOpenFile = (e: Event) => {
       const filePath = (e as CustomEvent<string>).detail;
       if (!filePath) return;
+      if (!getCapabilities().fileExplorer) {
+        showToast(t('files.openOnDesktopOnly'), 'info');
+        return;
+      }
       // Open secondary panel to files tab and select the file
       useSettingsStore.getState().setSecondaryTab('files');
       useFileStore.getState().selectFile(filePath);
     };
     window.addEventListener('tokenicode:open-file', onOpenFile);
     return () => window.removeEventListener('tokenicode:open-file', onOpenFile);
-  }, []);
+  }, [t]);
 
   // --- Tool grouping: group 3+ consecutive tool_use messages ---
   type DisplayItem =
@@ -660,18 +667,28 @@ export function ChatPanel() {
       return;
     }
     const measure = () => {
-      const h = dock.getBoundingClientRect().height;
-      const inset = Math.ceil(h) + 8;
-      setMobileInputInset(inset);
-      root.style.setProperty('--tokenicode-mobile-input-height', `${Math.ceil(h)}px`);
+      const dockEl = mobileInputDockRef.current;
+      if (!dockEl) return;
+      const dockRect = dockEl.getBoundingClientRect();
+      const vv = window.visualViewport;
+      const viewportBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+      const gap = Math.max(8, Math.ceil(viewportBottom - dockRect.top));
+      setMobileInputInset(gap);
+      root.style.setProperty('--tokenicode-mobile-input-height', `${Math.ceil(dockRect.height)}px`);
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(dock);
     window.addEventListener('resize', measure);
+    const vv = window.visualViewport;
+    const onVv = () => requestAnimationFrame(measure);
+    vv?.addEventListener('resize', onVv);
+    vv?.addEventListener('scroll', onVv);
     return () => {
       ro.disconnect();
       window.removeEventListener('resize', measure);
+      vv?.removeEventListener('resize', onVv);
+      vv?.removeEventListener('scroll', onVv);
       clearInputHeightVar();
     };
   }, [isMobileLayout, showInputBar]);
@@ -739,6 +756,19 @@ export function ChatPanel() {
             <span className={`text-text-tertiary truncate ${isMobileLayout ? 'text-xs font-medium text-text-muted' : 'text-[10px] max-w-[160px]'}`}
               title={workingDirectory}>
               {workingDirectory.split(/[\\/]/).pop()}
+            </span>
+          )}
+          {isMobileLayout && (
+            <span className="inline-flex items-center gap-1.5 shrink-0 ml-0.5">
+              <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-bg-secondary text-text-muted">
+                {t(`mode.${sessionMode}`)}
+              </span>
+              {sessionStatus === 'running' && (
+                <span className="inline-flex items-center gap-1 text-[10px] text-success">
+                  <span className="w-1.5 h-1.5 rounded-full bg-success animate-pulse-soft" />
+                  {t('mobile.statusRunning')}
+                </span>
+              )}
             </span>
           )}
         </div>
@@ -980,11 +1010,17 @@ export function ChatPanel() {
       {showScrollBtn && (
         <button
           onClick={scrollToBottom}
-          className="absolute bottom-36 sm:bottom-20 left-1/2 -translate-x-1/2 z-10
+          className={`absolute left-1/2 -translate-x-1/2 z-10
             inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-bg-card border border-border-subtle
             shadow-md hover:shadow-lg justify-center
             text-text-muted hover:text-text-primary transition-smooth
-            cursor-pointer opacity-80 hover:opacity-100"
+            cursor-pointer opacity-80 hover:opacity-100
+            ${isMobileLayout ? '' : 'bottom-20 sm:bottom-20'}`}
+          style={isMobileLayout
+            ? {
+                bottom: 'calc(var(--tokenicode-mobile-input-height, 112px) + var(--tokenicode-keyboard-offset, 0px) + 2.5rem)',
+              }
+            : undefined}
           title={t('chat.scrollToBottom')}
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
@@ -1043,11 +1079,11 @@ export function ChatPanel() {
           ref={mobileInputDockRef}
           role="region"
           aria-label={t('input.placeholder')}
-          className="tokenicode-mobile-input-dock fixed inset-x-0 bottom-0 z-[500]
+          className="tokenicode-mobile-input-dock fixed inset-x-0 z-[500]
             flex flex-col max-h-[min(62dvh,520px)] min-h-0
             border-t border-border-subtle bg-bg-chat shadow-[0_-4px_24px_rgba(0,0,0,0.12)]
             overflow-x-hidden overflow-y-visible overscroll-y-contain
-            pb-[max(0.5rem,env(safe-area-inset-bottom,0px))]"
+            pb-2"
         >
           <InputBar />
         </div>,
@@ -1168,6 +1204,7 @@ async function startDraftSession(folderPath: string) {
 /** Welcome screen shown when no project folder is selected */
 function WelcomeScreen() {
   const t = useT();
+  const isMobileLayout = useIsMobileLayout();
   const { pickRemoteFolder, remoteFolderPicker } = useRemoteFolderPicker();
   const setupCompleted = useSettingsStore((s) => s.setupCompleted);
   const recentProjects = useFileStore((s) => s.recentProjects);
@@ -1228,6 +1265,11 @@ function WelcomeScreen() {
         </svg>
         {t('welcome.newChat')}
       </button>
+      {isMobileLayout && (
+        <p className="text-xs text-text-tertiary max-w-sm mb-6 leading-relaxed">
+          {t('welcome.mobileHint')}
+        </p>
+      )}
 
       {/* Recent projects */}
       {recentProjects.length > 0 && (

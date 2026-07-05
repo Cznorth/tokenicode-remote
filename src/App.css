@@ -1290,17 +1290,13 @@ body,
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
 }
 
-/* When mobile input dock is measured, lift sidebar footer above the fixed input bar */
-@media (max-width: 1023px) {
-  .tokenicode-mobile-sidebar {
-    padding-bottom: calc(
-      var(--tokenicode-mobile-input-height, 0px) + max(0.75rem, env(safe-area-inset-bottom, 0px))
-    );
-  }
+:root {
+  --tokenicode-keyboard-offset: 0px;
 }
 
-/* Fixed chat input on phone — above decorative skin overlays (z-60) and side drawers */
+/* Fixed chat input on phone — side drawer (z-520) covers the dock; sidebar only needs safe-area padding via .mobile-safe-bottom */
 .tokenicode-mobile-input-dock {
+  bottom: calc(var(--tokenicode-keyboard-offset, 0px) + env(safe-area-inset-bottom, 0px));
   -webkit-transform: translateZ(0);
   transform: translateZ(0);
 }
@@ -1317,6 +1313,17 @@ body,
 .tokenicode-mobile-input-dock {
   overflow-x: hidden;
   overflow-y: visible;
+}
+
+@media (max-width: 1023px) {
+  .tokenicode-toast-host {
+    bottom: calc(
+      var(--tokenicode-mobile-input-height, 96px)
+      + 1.25rem
+      + var(--tokenicode-keyboard-offset, 0px)
+      + env(safe-area-inset-bottom, 0px)
+    );
+  }
 }
 
 /* Scroll containers — avoid layout containment that breaks flex + wheel scroll */

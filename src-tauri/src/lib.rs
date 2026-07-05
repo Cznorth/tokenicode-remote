@@ -7713,8 +7713,47 @@ struct DirEntry {
     path: String,
 }
 
+/// Sentinel path for remote folder picker: list all drives (Windows) or `/` (Unix).
+pub const PICKER_ROOT_SENTINEL: &str = "__tokenicode_picker_root__";
+
+#[cfg(windows)]
+fn list_windows_drives_for_picker() -> Vec<DirEntry> {
+    let mut mask: u32 = unsafe { windows_sys::Win32::Storage::FileSystem::GetLogicalDrives() };
+    let mut entries = Vec::new();
+    for letter in b'A'..=b'Z' {
+        if mask & 1 == 0 {
+            mask >>= 1;
+            continue;
+        }
+        mask >>= 1;
+        let path = format!("{}:\\", letter as char);
+        if std::path::Path::new(&path).exists() {
+            entries.push(DirEntry {
+                name: format!("{}:", letter as char),
+                path,
+            });
+        }
+    }
+    entries.sort_by(|a, b| a.name.cmp(&b.name));
+    entries
+}
+
 async fn list_dir_entries_for_picker(path: String) -> Result<Vec<DirEntry>, String> {
     let trimmed = path.trim();
+    if trimmed == PICKER_ROOT_SENTINEL {
+        #[cfg(windows)]
+        {
+            return Ok(list_windows_drives_for_picker());
+        }
+        #[cfg(not(windows))]
+        {
+            return Ok(vec![DirEntry {
+                name: "/".to_string(),
+                path: "/".to_string(),
+            }]);
+        }
+    }
+
     let dir = if trimmed.is_empty() {
         dirs::home_dir().ok_or_else(|| "Cannot resolve home directory".to_string())?
     } else {

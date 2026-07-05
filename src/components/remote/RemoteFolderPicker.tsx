@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { bridge } from '../../lib/bridge';
+import { remoteBridge } from '../../lib/bridge/remote';
+import { PICKER_ROOT_SENTINEL } from '../../lib/picker-root';
 import { useT } from '../../lib/i18n';
 
 export interface RemoteFolderPickerProps {
@@ -15,15 +17,26 @@ interface DirRow {
   path: string;
 }
 
-function parentPath(p: string): string | null {
+function parentPath(p: string, pickerRoot: string): string | null {
+  if (!p || p === pickerRoot) return null;
   const norm = p.replace(/\\/g, '/').replace(/\/+$/, '');
+  if (/^[a-zA-Z]:$/i.test(norm)) return pickerRoot;
+  if (norm === '' || norm === '/') return pickerRoot;
   const idx = norm.lastIndexOf('/');
-  if (idx <= 0) return null;
-  return norm.slice(0, idx) || '/';
+  if (idx <= 0) return pickerRoot;
+  const parent = norm.slice(0, idx);
+  if (/^[a-zA-Z]:$/i.test(parent)) return `${parent}\\`;
+  return parent;
+}
+
+function isWindowsPlatform(platform: string): boolean {
+  return platform === 'windows' || platform === 'win32';
 }
 
 export function RemoteFolderPicker({ open, title, onClose, onSelect }: RemoteFolderPickerProps) {
   const t = useT();
+  const [pickerRoot, setPickerRoot] = useState(PICKER_ROOT_SENTINEL);
+  const [platform, setPlatform] = useState('');
   const [currentPath, setCurrentPath] = useState('');
   const [entries, setEntries] = useState<DirRow[]>([]);
   const [loading, setLoading] = useState(false);
@@ -48,8 +61,15 @@ export function RemoteFolderPicker({ open, title, onClose, onSelect }: RemoteFol
     if (!open) return;
     void (async () => {
       try {
-        const home = await bridge.getHomeDir();
-        await loadDir(home);
+        const meta = await remoteBridge.getFolderPickerMeta();
+        const root = meta.pickerRoot || PICKER_ROOT_SENTINEL;
+        setPickerRoot(root);
+        setPlatform(meta.platform || '');
+        if (isWindowsPlatform(meta.platform || '')) {
+          await loadDir(root);
+        } else {
+          await loadDir(meta.home);
+        }
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       }
@@ -67,7 +87,12 @@ export function RemoteFolderPicker({ open, title, onClose, onSelect }: RemoteFol
 
   if (!open) return null;
 
-  const parent = parentPath(currentPath);
+  const parent = parentPath(currentPath, pickerRoot);
+  const showThisPc =
+    isWindowsPlatform(platform) && currentPath !== pickerRoot;
+  const pathLabel =
+    currentPath === pickerRoot ? t('remoteFolderPicker.thisPc') : currentPath || '…';
+  const canSelectHere = currentPath && currentPath !== pickerRoot;
 
   return createPortal(
     <div
@@ -89,7 +114,7 @@ export function RemoteFolderPicker({ open, title, onClose, onSelect }: RemoteFol
           <p className="text-xs text-text-muted mt-1">{t('remoteFolderPicker.hint')}</p>
         </div>
 
-        <div className="px-4 py-2 border-b border-border-subtle shrink-0 flex items-center gap-2">
+        <div className="px-4 py-2 border-b border-border-subtle shrink-0 flex items-center gap-2 flex-wrap">
           <button
             type="button"
             disabled={!parent || loading}
@@ -101,8 +126,18 @@ export function RemoteFolderPicker({ open, title, onClose, onSelect }: RemoteFol
               <path d="M8 12V4M4 8l4-4 4 4" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
-          <code className="flex-1 text-[11px] text-text-muted truncate block py-1">
-            {currentPath || '…'}
+          {showThisPc && (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void loadDir(pickerRoot)}
+              className="shrink-0 px-2 py-1 rounded-lg border border-border-subtle text-[11px] text-text-muted hover:bg-bg-secondary disabled:opacity-40"
+            >
+              {t('remoteFolderPicker.thisPc')}
+            </button>
+          )}
+          <code className="flex-1 min-w-0 text-[11px] text-text-muted truncate block py-1">
+            {pathLabel}
           </code>
         </div>
 
@@ -151,10 +186,10 @@ export function RemoteFolderPicker({ open, title, onClose, onSelect }: RemoteFol
           </button>
           <button
             type="button"
-            disabled={!currentPath || loading}
+            disabled={!canSelectHere || loading}
             className="px-4 py-2 rounded-lg text-sm font-medium bg-accent text-text-inverse disabled:opacity-50"
             onClick={() => {
-              if (currentPath) {
+              if (canSelectHere) {
                 onSelect(currentPath);
                 onClose();
               }

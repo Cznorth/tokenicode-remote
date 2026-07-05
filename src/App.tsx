@@ -115,6 +115,19 @@ function App() {
     if (sidebarOpen) toggleSidebar();
   }, [isMobileLayout, sidebarOpen, toggleSidebar, caps.fullDesktopShell]);
 
+  // Mobile drawer: Escape closes sidebar overlay
+  useEffect(() => {
+    if (!isMobileLayout || !sidebarOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        toggleSidebar();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isMobileLayout, sidebarOpen, toggleSidebar]);
+
   // CLI update detection (desktop only)
   useEffect(() => {
     if (!caps.cliUpdateCheck) return;
@@ -429,7 +442,7 @@ function App() {
 
   const mainPanel = <ChatPanel key={selectedSessionId || 'new'} />;
 
-  const shell = caps.fullDesktopShell ? (
+  const shell = caps.fullDesktopShell && !isMobileLayout ? (
     <AppShell
       sidebar={<Sidebar />}
       main={mainPanel}

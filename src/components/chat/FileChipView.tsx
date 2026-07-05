@@ -8,9 +8,13 @@
  */
 import { type NodeViewProps, NodeViewWrapper } from '@tiptap/react';
 import { useCallback, useRef, useState } from 'react';
+import { getCapabilities } from '../../lib/bridge';
+import { useT } from '../../lib/i18n';
+import { showToast } from '../shared/Toast';
 
 export function FileChipView({ node }: NodeViewProps) {
   const { fullPath, label } = node.attrs as { fullPath: string; label: string };
+  const t = useT();
   const [tooltip, setTooltip] = useState<{ x: number; y: number } | null>(null);
   const chipRef = useRef<HTMLSpanElement>(null);
 
@@ -18,11 +22,15 @@ export function FileChipView({ node }: NodeViewProps) {
     (e: React.MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
+      if (!getCapabilities().fileExplorer) {
+        showToast(t('files.openOnDesktopOnly'), 'info');
+        return;
+      }
       window.dispatchEvent(
         new CustomEvent('tokenicode:open-file', { detail: fullPath }),
       );
     },
-    [fullPath],
+    [fullPath, t],
   );
 
   const handleMouseEnter = useCallback(() => {

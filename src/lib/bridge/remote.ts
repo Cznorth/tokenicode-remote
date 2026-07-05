@@ -185,7 +185,12 @@ export const remoteBridge = {
     apiGet<unknown[]>(`/api/sessions/load?${new URLSearchParams({ path })}`),
 
   getHomeDir: () =>
-    apiGet<{ home: string }>('/api/meta/home').then((r) => r.home),
+    apiGet<{ home: string; pickerRoot?: string; platform?: string }>('/api/meta/home').then(
+      (r) => r.home,
+    ),
+
+  getFolderPickerMeta: () =>
+    apiGet<{ home: string; pickerRoot: string; platform: string }>('/api/meta/home'),
   openInVscode: () => notImplemented('openInVscode'),
   revealInFinder: () => notImplemented('revealInFinder'),
   openWithDefaultApp: () => notImplemented('openWithDefaultApp'),

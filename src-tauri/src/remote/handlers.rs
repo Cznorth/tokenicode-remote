@@ -27,7 +27,11 @@ pub async fn home_dir() -> Result<Json<Value>, (StatusCode, String)> {
     let home = crate::remote_get_home_dir()
         .await
         .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e))?;
-    Ok(Json(json!({ "home": home })))
+    Ok(Json(json!({
+        "home": home,
+        "pickerRoot": crate::PICKER_ROOT_SENTINEL,
+        "platform": std::env::consts::OS,
+    })))
 }
 
 pub async fn file_tree(

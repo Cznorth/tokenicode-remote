@@ -9,7 +9,7 @@ import { IS_ALPHA } from '../../lib/edition';
 import { displayDeepSeekModelName } from '../../lib/deepseek-models';
 import { getCapabilities } from '../../lib/bridge';
 import { getConfiguredBridgeMode } from '../../lib/bridge/runtime';
-import { closeSidebarIfMobile, useIsMobileLayout } from '../../hooks/useIsMobileLayout';
+import { closeSidebarIfMobile } from '../../hooks/useIsMobileLayout';
 import { useRemoteFolderPicker } from '../../hooks/useRemoteFolderPicker';
 import { ProfileStatsModal } from '../profile/ProfileStatsModal';
 
@@ -28,7 +28,6 @@ function formatTokenCount(n: number): string {
 }
 
 export function Sidebar() {
-  const isMobileLayout = useIsMobileLayout();
   const [profileOpen, setProfileOpen] = useState(false);
   const { pickRemoteFolder, remoteFolderPicker } = useRemoteFolderPicker();
   const toggleSidebar = useSettingsStore((s) => s.toggleSidebar);
@@ -82,8 +81,7 @@ export function Sidebar() {
 
   return (
     <div
-      className={`flex flex-col h-full min-h-0 overflow-hidden pt-2 lg:pt-8 pb-3 mobile-safe-bottom
-        ${isMobileLayout ? 'tokenicode-mobile-sidebar' : ''}`}
+      className="flex flex-col h-full min-h-0 overflow-hidden pt-2 lg:pt-8 mobile-safe-bottom"
     >
       {/* Logo area */}
       <div

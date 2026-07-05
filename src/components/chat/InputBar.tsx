@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useChatStore, useActiveTab, getActiveTabState, generateMessageId } from '../../stores/chatStore';
 import {
   useSettingsStore,
@@ -31,7 +32,8 @@ import { PlanReviewCard } from './PlanReviewCard';
 import { PermissionCard } from './PermissionCard';
 import { QuestionCard } from './QuestionCard';
 import { TiptapEditor, type TiptapEditorHandle } from './TiptapEditor';
-import { isTauriRuntime } from '../../lib/bridge/runtime';
+import { isTauriRuntime, getConfiguredBridgeMode } from '../../lib/bridge/runtime';
+import { useRemoteFolderPicker } from '../../hooks/useRemoteFolderPicker';
 import { useIsMobileLayout } from '../../hooks/useIsMobileLayout';
 import { ChatToolbarDropdownMenu } from './ChatToolbarDropdownMenu';
 // drag-state import removed — tree drag handled by ChatPanel
@@ -331,6 +333,7 @@ export function InputBar() {
   const [showRewindPanel, setShowRewindPanel] = useState(false);
   const rewindAnchorRef = useRef<HTMLDivElement>(null);
   const { showRewind, canRewind } = useRewind();
+  const { pickRemoteFolder, remoteFolderPicker } = useRemoteFolderPicker();
   // lastEscTime removed — double-Esc rewind disabled (#36/#71)
 
   // Listen for rewind event from /rewind command
@@ -374,6 +377,11 @@ export function InputBar() {
   const handlePickWorkingDirectory = useCallback(async () => {
     if (isRunning) return;
     try {
+      if (getConfiguredBridgeMode() === 'remote') {
+        const path = await pickRemoteFolder(t('input.selectFolder'));
+        if (path) useSettingsStore.getState().setWorkingDirectory(path);
+        return;
+      }
       if (!isTauriRuntime()) {
         const path = window.prompt(
           t('input.selectFolder') + '\n\n输入电脑上的项目绝对路径：',
@@ -395,7 +403,7 @@ export function InputBar() {
     } catch (error) {
       console.warn('[InputBar] failed to pick working directory', error);
     }
-  }, [isRunning, t, workingDirectory]);
+  }, [isRunning, t, workingDirectory, pickRemoteFolder]);
 
   // --- Slash command detection ---
   // Relaxed: detect "/" at start of first line, keep popover open even after spaces
@@ -1409,6 +1417,7 @@ export function InputBar() {
   const editorMaxHeight = isMobileLayout ? 160 : 220;
 
   return (
+    <>
     <div
       ref={rewindAnchorRef}
       className={`flex-shrink-0 bg-bg-chat min-h-0
@@ -1426,12 +1435,11 @@ export function InputBar() {
           />
         )}
 
-        {/* Floating approval card — plan_review, question, or permission awaiting user response */}
-        {floatingCard && (
+        {/* Floating approval — mobile: full-screen sheet; desktop: above input */}
+        {floatingCard && !isMobileLayout && (
           <div
             key={`${selectedSessionId || 'new'}-${floatingCard.id}`}
-            className={`mb-3 animate-scale-in
-              ${isMobileLayout ? 'max-h-[min(36vh,280px)] overflow-y-auto overscroll-y-contain' : ''}`}
+            className="mb-3 animate-scale-in"
           >
             {floatingCard.type === 'plan_review'
               ? <PlanReviewCard message={floatingCard} floating />
@@ -1439,6 +1447,31 @@ export function InputBar() {
                 ? <PermissionCard message={floatingCard} />
                 : <QuestionCard message={floatingCard} floating />}
           </div>
+        )}
+        {floatingCard && isMobileLayout && createPortal(
+          <div
+            key={`${selectedSessionId || 'new'}-${floatingCard.id}`}
+            className="fixed inset-0 z-[540] flex flex-col bg-bg-chat"
+            role="dialog"
+            aria-label={t('mobile.approvalTitle')}
+          >
+            <div
+              className="shrink-0 px-4 py-3 border-b border-border-subtle
+                pt-[max(0.75rem,env(safe-area-inset-top,0px))]"
+            >
+              <span className="text-sm font-semibold text-text-primary">
+                {t('mobile.approvalTitle')}
+              </span>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 py-4">
+              {floatingCard.type === 'plan_review'
+                ? <PlanReviewCard message={floatingCard} floating />
+                : floatingCard.type === 'permission'
+                  ? <PermissionCard message={floatingCard} />
+                  : <QuestionCard message={floatingCard} floating />}
+            </div>
+          </div>,
+          document.body,
         )}
 
         {/* File upload chips */}
@@ -1551,11 +1584,8 @@ export function InputBar() {
         )}
 
         {isMobileLayout && !mobileToolsOpen && (
-          <div className="flex items-center gap-1.5 mb-2 px-0.5 min-w-0
-            overflow-x-auto overflow-y-visible scrollbar-none flex-nowrap">
+          <div className="flex items-center gap-1.5 mb-2 px-0.5 min-w-0">
             <ModeSelector />
-            <ThinkLevelSelector disabled={isRunning} />
-            <ModelSelector disabled={isRunning} />
           </div>
         )}
 
@@ -1717,5 +1747,7 @@ export function InputBar() {
 
       </div>
     </div>
+    {remoteFolderPicker}
+    </>
   );
 }
