@@ -52,6 +52,8 @@ const messages: Record<Locale, Record<string, string>> = {
     'think.max': '最深思考',
     'think.providerIgnored': '当前供应商可能不支持 thinking 设置',
     'input.shortcutHint': '⏎ 发送 · {mod}⏎ 换行',
+    'input.showTools': '展开工具栏',
+    'input.hideTools': '收起工具栏',
 
     // MessageBubble
     'msg.thinking': '思考中...',
@@ -777,6 +779,8 @@ const messages: Record<Locale, Record<string, string>> = {
     'think.max': 'Think Max',
     'think.providerIgnored': 'This provider may not support thinking settings',
     'input.shortcutHint': '⏎ Send · {mod}⏎ New line',
+    'input.showTools': 'Show toolbar',
+    'input.hideTools': 'Hide toolbar',
 
     // MessageBubble
     'msg.thinking': 'Thinking...',

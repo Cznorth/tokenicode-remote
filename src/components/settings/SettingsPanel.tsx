@@ -11,6 +11,7 @@ import { McpTab } from './McpTab';
 import { LocalModelsTab } from './LocalModelsTab';
 import { getCapabilities } from '../../lib/bridge';
 import { isTauriRuntime } from '../../lib/bridge/runtime';
+import { useIsMobileLayout } from '../../hooks/useIsMobileLayout';
 
 type SettingsTab = 'general' | 'provider' | 'cli' | 'localModels' | 'mcp';
 
@@ -61,6 +62,7 @@ const TAB_ITEMS: { id: SettingsTab; labelKey: string }[] = [
 
 export function SettingsPanel() {
   const t = useT();
+  const isMobileLayout = useIsMobileLayout();
   const toggleSettings = useSettingsStore((s) => s.toggleSettings);
   const caps = getCapabilities();
   const visibleTabs = TAB_ITEMS.filter((tab) => {
@@ -86,20 +88,22 @@ export function SettingsPanel() {
 
   return (
     <div
-      className="fixed inset-0 z-[9999] flex items-center justify-center"
+      className={`fixed inset-0 z-[9999] flex ${isMobileLayout ? 'items-stretch' : 'items-center justify-center'}`}
       onMouseDown={(e) => { if (e.target === e.currentTarget) toggleSettings(); }}
     >
       {/* Backdrop */}
       <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" />
 
       {/* Panel */}
-      <div className="relative w-[min(90vw,960px)] max-h-[85vh] min-h-[500px]
-        rounded-2xl bg-bg-card border border-border-subtle shadow-2xl
-        overflow-hidden animate-fade-in flex flex-col">
+      <div className={`relative bg-bg-card border border-border-subtle shadow-2xl
+        overflow-hidden animate-fade-in flex flex-col
+        ${isMobileLayout
+          ? 'w-full h-full max-h-none min-h-0 rounded-none'
+          : 'w-[min(90vw,960px)] max-h-[85vh] min-h-[500px] rounded-2xl'}`}>
 
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4
-          border-b border-border-subtle flex-shrink-0">
+        <div className={`flex items-center justify-between border-b border-border-subtle flex-shrink-0
+          ${isMobileLayout ? 'px-4 py-3' : 'px-6 py-4'}`}>
           <h2 className="text-lg font-semibold text-text-primary">
             {t('settings.title')}
           </h2>
@@ -114,15 +118,19 @@ export function SettingsPanel() {
         </div>
 
         {/* Body: sidebar + content */}
-        <div className="flex flex-1 min-h-0">
+        <div className={`flex flex-1 min-h-0 ${isMobileLayout ? 'flex-col' : ''}`}>
           {/* Tab sidebar */}
-          <nav className="w-[160px] border-r border-border-subtle px-2 py-4 space-y-1 flex-shrink-0">
+          <nav className={`flex-shrink-0 border-border-subtle space-y-1
+            ${isMobileLayout
+              ? 'flex overflow-x-auto gap-1 px-2 py-2 border-b scrollbar-none'
+              : 'w-[160px] border-r px-2 py-4'}`}>
             {visibleTabs.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`w-full flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-[13px]
+                className={`flex items-center gap-1.5 rounded-lg text-[13px]
                   font-medium transition-smooth text-left whitespace-nowrap
+                  ${isMobileLayout ? 'px-3 py-2 shrink-0' : 'w-full px-2.5 py-2'}
                   ${activeTab === tab.id
                     ? 'bg-accent/10 text-accent'
                     : 'text-text-muted hover:bg-bg-secondary hover:text-text-primary'
@@ -138,7 +146,7 @@ export function SettingsPanel() {
           </nav>
 
           {/* Content area */}
-          <div className="flex-1 overflow-y-auto px-8 py-6">
+          <div className={`flex-1 overflow-y-auto ${isMobileLayout ? 'px-4 py-4' : 'px-8 py-6'}`}>
             {activeTab === 'general' && <GeneralTab />}
             {activeTab === 'provider' && <ProviderTab />}
             {activeTab === 'cli' && caps.localCliSetup && <CliTab />}

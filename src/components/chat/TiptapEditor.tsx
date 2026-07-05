@@ -9,6 +9,7 @@
  */
 import {
   forwardRef,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -57,6 +58,10 @@ interface TiptapEditorProps {
   className?: string;
   /** data attribute for external querySelector targeting */
   'data-chat-input'?: boolean;
+  /** Min editor height in px (auto-grow) */
+  minEditorHeight?: number;
+  /** Max editor height in px before inner scroll */
+  maxEditorHeight?: number;
 }
 
 /* ------------------------------------------------------------------ */
@@ -106,6 +111,8 @@ export const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(
       onKeyDown,
       onPaste,
       className,
+      minEditorHeight = 24,
+      maxEditorHeight = 200,
     } = props;
 
     const wrapperRef = useRef<HTMLDivElement>(null);
@@ -118,6 +125,23 @@ export const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(
 
     const onPasteRef = useRef(onPaste);
     onPasteRef.current = onPaste;
+
+    const minHeightRef = useRef(minEditorHeight);
+    const maxHeightRef = useRef(maxEditorHeight);
+    minHeightRef.current = minEditorHeight;
+    maxHeightRef.current = maxEditorHeight;
+
+    const syncEditorHeight = useCallback((ed: NonNullable<ReturnType<typeof useEditor>>) => {
+      const dom = ed.view?.dom as HTMLElement | undefined;
+      if (!dom) return;
+      dom.style.height = 'auto';
+      const next = Math.min(
+        maxHeightRef.current,
+        Math.max(minHeightRef.current, dom.scrollHeight),
+      );
+      dom.style.height = `${next}px`;
+      dom.style.overflowY = dom.scrollHeight > maxHeightRef.current ? 'auto' : 'hidden';
+    }, []);
 
     const editor = useEditor({
       extensions: [
@@ -154,6 +178,7 @@ export const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(
         },
       },
       onUpdate: ({ editor: ed }) => {
+        requestAnimationFrame(() => syncEditorHeight(ed));
         // Skip store updates during IME composition to avoid React re-renders
         // that can disrupt WebKit's contentEditable composition state
         if (composingRef.current) return;
@@ -162,6 +187,11 @@ export const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(
       },
     });
 
+    useEffect(() => {
+      if (!editor) return;
+      syncEditorHeight(editor);
+    }, [editor, syncEditorHeight, minEditorHeight, maxEditorHeight]);
+
     // Track IME composition state and flush text on compositionend
     useEffect(() => {
       const el = editor?.view?.dom;
@@ -169,6 +199,7 @@ export const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(
       const onStart = () => { composingRef.current = true; };
       const onEnd = () => {
         composingRef.current = false;
+        syncEditorHeight(editor);
         // Flush the final composed text to the store
         const text = editorToPlainText(editor);
         onUpdateRef.current?.(text);
@@ -179,7 +210,7 @@ export const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(
         el.removeEventListener('compositionstart', onStart);
         el.removeEventListener('compositionend', onEnd);
       };
-    }, [editor]);
+    }, [editor, syncEditorHeight]);
 
     // Update placeholder when prop changes
     useEffect(() => {
@@ -202,6 +233,7 @@ export const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(
         if (!editor) return;
         if (!text) {
           editor.commands.clearContent();
+          requestAnimationFrame(() => syncEditorHeight(editor));
           return;
         }
         // Set plain text content (preserving newlines as hard breaks)
@@ -211,6 +243,7 @@ export const TiptapEditor = forwardRef<TiptapEditorHandle, TiptapEditorProps>(
             content: line ? [{ type: 'text', text: line }] : [],
           })),
         );
+        requestAnimationFrame(() => syncEditorHeight(editor));
       },
       focus() {
         editor?.commands.focus();

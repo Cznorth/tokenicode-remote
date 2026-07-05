@@ -9,6 +9,7 @@ import { isTauriRuntime } from '../../lib/bridge/runtime';
 import { save } from '@tauri-apps/plugin-dialog';
 import { useT } from '../../lib/i18n';
 import { parseSessionMessages } from '../../lib/session-loader';
+import { closeSidebarIfMobile } from '../../hooks/useIsMobileLayout';
 import { SessionGroup } from './SessionGroup';
 import { SessionItem } from './SessionItem';
 import { SessionContextMenu, ProjectContextMenu } from './SessionContextMenu';
@@ -325,6 +326,7 @@ export function ConversationList() {
 
     // Switch selection
     setSelected(sessionId);
+    closeSidebarIfMobile();
 
     // Try cache first
     const restored = useChatStore.getState().restoreFromCache(sessionId);

@@ -32,6 +32,8 @@ import { PermissionCard } from './PermissionCard';
 import { QuestionCard } from './QuestionCard';
 import { TiptapEditor, type TiptapEditorHandle } from './TiptapEditor';
 import { isTauriRuntime } from '../../lib/bridge/runtime';
+import { useIsMobileLayout } from '../../hooks/useIsMobileLayout';
+import { ChatToolbarDropdownMenu } from './ChatToolbarDropdownMenu';
 // drag-state import removed — tree drag handled by ChatPanel
 
 /** Thinking effort level configuration data */
@@ -58,23 +60,15 @@ function ThinkLevelSelector({ disabled = false }: { disabled?: boolean }) {
     return PROVIDER_PRESETS.find((p) => p.id === provider.preset)?.thinkingSupport ?? 'unknown';
   });
 
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [open]);
-
   const isOff = thinkingLevel === 'off';
   const current = THINK_LEVELS.find((l) => l.id === thinkingLevel) || THINK_LEVELS[3];
 
   return (
-    <div ref={ref} className={`relative ${disabled ? 'opacity-40 pointer-events-none' : ''}`}>
+    <div ref={ref} className={`relative shrink-0 ${disabled ? 'opacity-40 pointer-events-none' : ''}`}>
       <button
-        onClick={() => setOpen(!open)}
-        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs whitespace-nowrap
           border transition-smooth cursor-pointer
           ${isOff
             ? 'border-border-subtle bg-bg-secondary/50 text-text-muted hover:text-text-primary hover:bg-bg-secondary'
@@ -95,10 +89,13 @@ function ThinkLevelSelector({ disabled = false }: { disabled?: boolean }) {
         </svg>
       </button>
 
-      {open && (
-        <div className="absolute bottom-full left-0 mb-1 min-w-[140px]
-          bg-bg-card border border-border-subtle rounded-lg shadow-lg
-          py-1 z-50 animate-fade-in">
+      <ChatToolbarDropdownMenu
+        open={open}
+        anchorRef={ref}
+        align="left"
+        className="min-w-[140px]"
+        onClose={() => setOpen(false)}
+      >
           {THINK_LEVELS.map((level) => {
             const isActive = level.id === thinkingLevel;
             return (
@@ -127,8 +124,7 @@ function ThinkLevelSelector({ disabled = false }: { disabled?: boolean }) {
               {t('think.providerIgnored')}
             </div>
           )}
-        </div>
-      )}
+      </ChatToolbarDropdownMenu>
     </div>
   );
 }
@@ -170,6 +166,8 @@ function PlanToggleButton() {
 
 export function InputBar() {
   const t = useT();
+  const isMobileLayout = useIsMobileLayout();
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   const selectedSessionId = useSessionStore((s) => s.selectedSessionId);
   const inputDraft = useActiveTab((t) => t.inputDraft);
   const setInputDraftStore = useChatStore((s) => s.setInputDraft);
@@ -1406,8 +1404,16 @@ export function InputBar() {
     // OS file drops are handled by Tauri onDragDropEvent in useFileAttachments.
   }, []);
 
+  const editorMinHeight = isMobileLayout ? 40 : 28;
+  const editorMaxHeight = isMobileLayout ? 160 : 220;
+
   return (
-    <div className="p-4 relative">
+    <div
+      className={`flex-shrink-0 bg-bg-chat min-h-0
+        ${isMobileLayout
+          ? 'px-2 pt-2 pb-1 border-t-0 w-full'
+          : 'relative z-10 p-4 border-t border-border-subtle bg-bg-chat/95 backdrop-blur-md supports-[backdrop-filter]:bg-bg-chat/90'}`}
+    >
       <div className="max-w-3xl mx-auto">
         {/* Rewind Panel — positioned above the input area */}
         {showRewindPanel && (
@@ -1416,7 +1422,11 @@ export function InputBar() {
 
         {/* Floating approval card — plan_review, question, or permission awaiting user response */}
         {floatingCard && (
-          <div key={`${selectedSessionId || 'new'}-${floatingCard.id}`} className="mb-3 animate-scale-in">
+          <div
+            key={`${selectedSessionId || 'new'}-${floatingCard.id}`}
+            className={`mb-3 animate-scale-in
+              ${isMobileLayout ? 'max-h-[min(36vh,280px)] overflow-y-auto overscroll-y-contain' : ''}`}
+          >
             {floatingCard.type === 'plan_review'
               ? <PlanReviewCard message={floatingCard} floating />
               : floatingCard.type === 'permission'
@@ -1439,6 +1449,110 @@ export function InputBar() {
           </div>
         )}
 
+        {/* Tool row — collapsed on mobile by default; expands above input */}
+        {(!isMobileLayout || mobileToolsOpen) && (
+        <div className={`flex items-center gap-1.5 sm:gap-2 mb-1.5 px-0.5 min-w-0
+          ${isMobileLayout
+            ? 'overflow-x-auto overflow-y-visible scrollbar-none flex-nowrap min-h-9 py-0.5'
+            : 'mt-1.5 sm:mt-2'}`}>
+          {/* Upload button */}
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            className="p-1.5 rounded-lg text-text-tertiary shrink-0
+              hover:text-text-primary hover:bg-bg-secondary
+              transition-smooth"
+            title={t('input.attachFiles')}
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none"
+              stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+              <path d="M14 8.5l-5.5 5.5a3.5 3.5 0 01-5-5l6-6a2.5 2.5 0 013.5 3.5l-6 6a1.5 1.5 0 01-2-2l5.5-5.5" />
+            </svg>
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={handleFileSelect}
+          />
+
+          {!isMobileLayout && (
+          <button
+            onClick={handlePickWorkingDirectory}
+            disabled={isRunning}
+            className="inline-flex items-center gap-1.5 max-w-[220px] px-2 py-1 rounded-lg text-xs shrink-0
+              text-text-secondary hover:text-text-primary hover:bg-bg-secondary
+              disabled:opacity-40 disabled:cursor-not-allowed transition-smooth"
+            title={workingDirectory || t('input.selectFolder')}
+          >
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none"
+              stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"
+              className="flex-shrink-0">
+              <path d="M2.5 4.5h4l1.2 1.5h5.8v6.5h-11z" />
+              <path d="M2.5 4.5v-1h4.4l1.1 1.3" />
+            </svg>
+            <span className="truncate">{workingDirectoryLabel}</span>
+          </button>
+          )}
+
+          <ModeSelector />
+
+          <ThinkLevelSelector disabled={isRunning} />
+
+          {showRewind && (
+            <button
+              onClick={() => { if (canRewind) setShowRewindPanel(!showRewindPanel); }}
+              disabled={!canRewind}
+              className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs transition-smooth
+                ${canRewind
+                  ? 'text-text-secondary hover:bg-bg-tertiary hover:text-text-primary cursor-pointer'
+                  : 'text-text-muted cursor-not-allowed opacity-50'
+                }`}
+              title={canRewind ? `${t('rewind.title')} (Esc×2)` : t('rewind.disabled')}
+            >
+              <svg width="12" height="12" viewBox="0 0 14 14" fill="none"
+                stroke="currentColor" strokeWidth="1.5" className="flex-shrink-0">
+                <path d="M2 7a5 5 0 019.33-2.5M12 7a5 5 0 01-9.33 2.5"
+                  strokeLinecap="round" />
+                <path d="M11 2v3h-3" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M3 12V9h3" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span className="text-[10px]">{t('rewind.title')}</span>
+            </button>
+          )}
+
+          {!isMobileLayout && <div className="flex-1" />}
+
+          <PlanToggleButton />
+
+          <ModelSelector disabled={isRunning} />
+
+          {isMobileLayout && (
+            <button
+              type="button"
+              onClick={() => setMobileToolsOpen(false)}
+              className="p-1.5 rounded-lg text-text-tertiary shrink-0 ml-auto
+                hover:text-text-primary hover:bg-bg-secondary transition-smooth"
+              title={t('input.hideTools')}
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none"
+                stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                <path d="M4 10l4-4 4 4" />
+              </svg>
+            </button>
+          )}
+        </div>
+        )}
+
+        {isMobileLayout && !mobileToolsOpen && (
+          <div className="flex items-center gap-1.5 mb-2 px-0.5 min-w-0
+            overflow-x-auto overflow-y-visible scrollbar-none flex-nowrap">
+            <ModeSelector />
+            <ThinkLevelSelector disabled={isRunning} />
+            <ModelSelector disabled={isRunning} />
+          </div>
+        )}
+
         {/* Main input area */}
         <div className="relative">
           <SlashCommandPopover
@@ -1449,9 +1563,9 @@ export function InputBar() {
             onClose={() => setSlashVisible(false)}
           />
           <div
-            className={`flex items-center gap-2 bg-bg-input border rounded-2xl px-4 py-2.5
-              focus-within:border-border-focus focus-within:shadow-glow
+            className={`flex items-end gap-2 bg-bg-input border rounded-2xl focus-within:border-border-focus focus-within:shadow-glow
               transition-smooth group/input
+              ${isMobileLayout ? 'px-3 py-2 min-h-[44px]' : 'px-4 py-2.5'}
               ${isDragging
                 ? 'border-accent bg-accent/5 shadow-glow'
                 : 'border-border-subtle'
@@ -1460,6 +1574,34 @@ export function InputBar() {
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
           >
+          {isMobileLayout && !mobileToolsOpen && (
+            <>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="p-1 rounded-lg text-text-tertiary shrink-0
+                  hover:text-text-primary hover:bg-bg-secondary transition-smooth"
+                title={t('input.attachFiles')}
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none"
+                  stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                  <path d="M14 8.5l-5.5 5.5a3.5 3.5 0 01-5-5l6-6a2.5 2.5 0 013.5 3.5l-6 6a1.5 1.5 0 01-2-2l5.5-5.5" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileToolsOpen(true)}
+                className="p-1 rounded-lg text-text-tertiary shrink-0
+                  hover:text-text-primary hover:bg-bg-secondary transition-smooth"
+                title={t('input.showTools')}
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none"
+                  stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                  <path d="M2 4h12M2 8h12M2 12h8" />
+                </svg>
+              </button>
+            </>
+          )}
           {/* Prefix chip + textarea inline */}
           <div className="flex-1 flex items-start gap-0 min-w-0">
             {activePrefix && (
@@ -1483,6 +1625,8 @@ export function InputBar() {
             <TiptapEditor
               ref={textareaRef}
               data-chat-input
+              minEditorHeight={editorMinHeight}
+              maxEditorHeight={editorMaxHeight}
               onUpdate={(text) => {
                 setInput(text);
                 detectSlashCommand(text);
@@ -1496,11 +1640,11 @@ export function InputBar() {
                   : t('input.placeholder')}
               className="flex-1 bg-transparent text-sm text-text-primary
                 placeholder:text-text-tertiary resize-none outline-none
-                leading-normal overflow-y-auto min-w-0 py-0.5"
+                leading-normal min-w-0 py-0.5 self-stretch"
             />
           </div>
           {/* Shortcut hint — visible when input area is not focused and input is empty */}
-          {!input && !activePrefix && !isRunning && (
+          {!input && !activePrefix && !isRunning && !isMobileLayout && (
             <span className="flex-shrink-0 text-[10px] text-text-tertiary/50
               group-focus-within/input:hidden select-none whitespace-nowrap
               self-center mr-1">
@@ -1565,83 +1709,6 @@ export function InputBar() {
           </div>
         </div>
 
-        {/* Tool row: upload, mode, model */}
-        <div className="flex items-center gap-2 mt-2 px-1">
-          {/* Upload button */}
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="p-1.5 rounded-lg text-text-tertiary
-              hover:text-text-primary hover:bg-bg-secondary
-              transition-smooth"
-            title={t('input.attachFiles')}
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none"
-              stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-              <path d="M14 8.5l-5.5 5.5a3.5 3.5 0 01-5-5l6-6a2.5 2.5 0 013.5 3.5l-6 6a1.5 1.5 0 01-2-2l5.5-5.5" />
-            </svg>
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            className="hidden"
-            onChange={handleFileSelect}
-          />
-
-          <button
-            onClick={handlePickWorkingDirectory}
-            disabled={isRunning}
-            className="inline-flex items-center gap-1.5 max-w-[220px] px-2 py-1 rounded-lg text-xs
-              text-text-secondary hover:text-text-primary hover:bg-bg-secondary
-              disabled:opacity-40 disabled:cursor-not-allowed transition-smooth"
-            title={workingDirectory || t('input.selectFolder')}
-          >
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none"
-              stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"
-              className="flex-shrink-0">
-              <path d="M2.5 4.5h4l1.2 1.5h5.8v6.5h-11z" />
-              <path d="M2.5 4.5v-1h4.4l1.1 1.3" />
-            </svg>
-            <span className="truncate">{workingDirectoryLabel}</span>
-          </button>
-
-          <ModeSelector />
-
-          {/* Think toggle */}
-          <ThinkLevelSelector disabled={isRunning} />
-
-          {/* Rewind button */}
-          {showRewind && (
-            <button
-              onClick={() => { if (canRewind) setShowRewindPanel(!showRewindPanel); }}
-              disabled={!canRewind}
-              className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs transition-smooth
-                ${canRewind
-                  ? 'text-text-secondary hover:bg-bg-tertiary hover:text-text-primary cursor-pointer'
-                  : 'text-text-muted cursor-not-allowed opacity-50'
-                }`}
-              title={canRewind ? `${t('rewind.title')} (Esc×2)` : t('rewind.disabled')}
-            >
-              <svg width="12" height="12" viewBox="0 0 14 14" fill="none"
-                stroke="currentColor" strokeWidth="1.5" className="flex-shrink-0">
-                <path d="M2 7a5 5 0 019.33-2.5M12 7a5 5 0 01-9.33 2.5"
-                  strokeLinecap="round" />
-                <path d="M11 2v3h-3" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M3 12V9h3" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              <span className="text-[10px]">{t('rewind.title')}</span>
-            </button>
-          )}
-
-          {/* Spacer */}
-          <div className="flex-1" />
-
-          {/* Plan view button */}
-          <PlanToggleButton />
-
-          {/* Model selector */}
-          <ModelSelector disabled={isRunning} />
-        </div>
       </div>
     </div>
   );

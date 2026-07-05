@@ -1,4 +1,5 @@
 import { useRef, useEffect, useState, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { useChatStore, useActiveTab, generateMessageId, type ChatMessage, type SessionMeta } from '../../stores/chatStore';
 import { MessageBubble } from './MessageBubble';
@@ -28,6 +29,7 @@ import { SetupWizard } from '../setup/SetupWizard';
 import { AiAvatar } from '../shared/AiAvatar';
 import { displayDeepSeekModelName } from '../../lib/deepseek-models';
 import { parseTurns, type Turn } from '../../lib/turns';
+import { useIsMobileLayout } from '../../hooks/useIsMobileLayout';
 
 /** Shared plan panel toggle — used by ChatPanel (panel) and InputBar (button) */
 export const usePlanPanelStore = create<{
@@ -46,6 +48,7 @@ function PlanPanel({ planMessages, onClose }: {
   onClose: () => void;
 }) {
   const t = useT();
+  const isMobileLayout = useIsMobileLayout();
   const [width, setWidth] = useState(420);
   const dragging = useRef(false);
   const startX = useRef(0);
@@ -81,18 +84,21 @@ function PlanPanel({ planMessages, onClose }: {
 
   return (
     <div
-      className="absolute right-3 top-3 bottom-3 z-20
-        bg-bg-card/80 backdrop-blur-xl border border-white/10 rounded-2xl
-        shadow-2xl shadow-black/20
-        flex flex-col overflow-hidden"
-      style={{ width }}
+      className={`z-20 bg-bg-card/80 backdrop-blur-xl border border-white/10
+        shadow-2xl shadow-black/20 flex flex-col overflow-hidden
+        ${isMobileLayout
+          ? 'fixed inset-0 rounded-none border-0'
+          : 'absolute right-3 top-3 bottom-3 rounded-2xl'}`}
+      style={isMobileLayout ? undefined : { width }}
     >
-      {/* Resize handle */}
+      {/* Resize handle — desktop only */}
+      {!isMobileLayout && (
       <div
         className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize
           hover:bg-accent/20 active:bg-accent/30 transition-colors z-10"
         onMouseDown={handleMouseDown}
       />
+      )}
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-2.5
         border-b border-border-subtle bg-accent/5 flex-shrink-0">
@@ -471,6 +477,7 @@ export function ChatPanel() {
   const toggleSecondaryPanel = useSettingsStore((s) => s.toggleSecondaryPanel);
   const toggleSettings = useSettingsStore((s) => s.toggleSettings);
   const caps = getCapabilities();
+  const isMobileLayout = useIsMobileLayout();
   const agentPanelOpen = useSettingsStore((s) => s.agentPanelOpen);
   const toggleAgentPanel = useSettingsStore((s) => s.toggleAgentPanel);
   const sessionMode = useSettingsStore((s) => s.sessionMode);
@@ -553,6 +560,8 @@ export function ChatPanel() {
   )?.path;
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const mobileInputDockRef = useRef<HTMLDivElement>(null);
+  const [mobileInputInset, setMobileInputInset] = useState(112);
   const thinkingPreRef = useRef<HTMLPreElement>(null);
   const messageRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const isNearBottomRef = useRef(true);
@@ -633,6 +642,28 @@ export function ChatPanel() {
     updateActiveTurnFromScroll();
   }, [updateActiveTurnFromScroll]);
 
+  // Keep message list padding in sync with fixed mobile input bar height
+  useEffect(() => {
+    if (!isMobileLayout || !showInputBar) {
+      setMobileInputInset(0);
+      return;
+    }
+    const dock = mobileInputDockRef.current;
+    if (!dock) return;
+    const measure = () => {
+      const h = dock.getBoundingClientRect().height;
+      setMobileInputInset(Math.ceil(h) + 8);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(dock);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [isMobileLayout, showInputBar]);
+
   // Detect intentional upward scroll via wheel event
   useEffect(() => {
     const el = scrollRef.current;
@@ -667,18 +698,18 @@ export function ChatPanel() {
   }, [partialThinking]);
 
   return (
-    <div className="flex flex-col h-full min-h-0 overflow-hidden">
+    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
       {/* Top Bar — compact on web remote (no macOS traffic lights) */}
       <div
-        className={`flex items-center flex-shrink-0 px-4 sm:px-5 border-b border-border-subtle
-          bg-bg-chat cursor-default gap-2 min-h-0
-          ${caps.fullDesktopShell ? 'h-[68px] pt-[20px]' : 'h-12 py-0'}`}>
+        className={`flex items-center flex-shrink-0 border-b border-border-subtle
+          bg-bg-chat cursor-default gap-1.5 sm:gap-2 min-h-0 min-w-0
+          ${caps.fullDesktopShell ? 'h-[68px] pt-[20px] px-4 sm:px-5' : isMobileLayout ? 'h-11 px-3' : 'h-12 py-0 px-4 sm:px-5'}`}>
         {/* Show sidebar toggle when sidebar is not visible:
             either user closed it, or it's hidden by file preview mode */}
         {(!sidebarOpen || isFilePreviewMode) && (
           <button onClick={toggleSidebar}
             className="p-1.5 rounded-lg hover:bg-bg-tertiary text-text-tertiary
-              transition-smooth mr-3" title={t('chat.showSidebar')}>
+              transition-smooth shrink-0" title={t('chat.showSidebar')}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none"
               stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
               <path d="M2 4h12M2 8h12M2 12h12" />
@@ -686,21 +717,22 @@ export function ChatPanel() {
           </button>
         )}
         {/* Left: model name + project hint */}
-        <div className="flex items-center gap-3 pointer-events-none">
-          {sessionMeta.model && (
-            <span className="text-sm font-medium text-text-muted">
+        <div className="flex items-center gap-2 min-w-0 pointer-events-none">
+          {!isMobileLayout && sessionMeta.model && (
+            <span className="text-sm font-medium text-text-muted shrink-0">
               {getModelDisplayName(sessionMeta.model)}
             </span>
           )}
           {workingDirectory && (
-            <span className="text-[10px] text-text-tertiary truncate max-w-[160px]"
+            <span className={`text-text-tertiary truncate ${isMobileLayout ? 'text-xs font-medium text-text-muted' : 'text-[10px] max-w-[160px]'}`}
               title={workingDirectory}>
               {workingDirectory.split(/[\\/]/).pop()}
             </span>
           )}
         </div>
 
-        {/* Integrated status: Agent + API route — left-aligned with color dots */}
+        {/* Integrated status — hide on mobile to save header space */}
+        {!isMobileLayout && (
         <div className="relative flex items-center gap-3 ml-3">
           {/* Agent status — clickable dot + label → opens AgentPanel */}
           <button onClick={toggleAgentPanel}
@@ -744,17 +776,20 @@ export function ChatPanel() {
           {agentPanelOpen && (
             <>
               <div className="fixed inset-0 z-40" onClick={toggleAgentPanel} />
-              <div className="absolute left-0 top-full mt-2 z-50
-                w-72 max-h-80 rounded-xl border border-border-subtle
-                bg-bg-primary shadow-lg overflow-y-auto">
+              <div className={`z-50 rounded-xl border border-border-subtle
+                bg-bg-primary shadow-lg overflow-y-auto
+                ${isMobileLayout
+                  ? 'fixed inset-x-3 top-14 max-h-[min(70vh,520px)]'
+                  : 'absolute left-0 top-full mt-2 w-72 max-h-80'}`}>
                 <AgentPanel />
               </div>
             </>
           )}
         </div>
+        )}
 
         {/* Spacer + right-side actions */}
-        <div className="ml-auto flex items-center" />
+        <div className="ml-auto flex items-center shrink-0" />
         <ContextMeter
           sessionMeta={sessionMeta}
           tabId={selectedSessionId}
@@ -794,14 +829,17 @@ export function ChatPanel() {
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain px-5 py-6 selectable chat-scroll-container"
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain px-3 sm:px-5 py-4 sm:py-6 selectable chat-scroll-container"
+        style={isMobileLayout && showInputBar && mobileInputInset > 0
+          ? { paddingBottom: mobileInputInset }
+          : undefined}
       >
         {!workingDirectory && messages.length === 0 && !isStreaming ? (
           <WelcomeScreen />
         ) : messages.length === 0 && !isStreaming ? (
           <EmptyReadyState />
         ) : (
-          <div className="max-w-3xl mx-auto">
+          <div className={`max-w-3xl mx-auto ${isMobileLayout ? 'pb-3' : ''}`}>
             {displayItems.map((item, displayIdx) => {
               // Determine spacing based on item type
               const isCompact = item.kind === 'tool_group'
@@ -930,7 +968,7 @@ export function ChatPanel() {
       {showScrollBtn && (
         <button
           onClick={scrollToBottom}
-          className="absolute bottom-20 left-1/2 -translate-x-1/2 z-10
+          className="absolute bottom-36 sm:bottom-20 left-1/2 -translate-x-1/2 z-10
             inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-bg-card border border-border-subtle
             shadow-md hover:shadow-lg justify-center
             text-text-muted hover:text-text-primary transition-smooth
@@ -971,8 +1009,12 @@ export function ChatPanel() {
         </div>
       )}
 
-      {/* Input — only show when a project folder is selected and exists */}
-      {showInputBar && <InputBar />}
+      {/* Input — desktop in-flow; mobile portaled to body so it never clips off-screen */}
+      {showInputBar && !isMobileLayout && (
+        <div className="flex-shrink-0 min-h-0">
+          <InputBar />
+        </div>
+      )}
       </div>{/* end main chat area */}
 
       {/* Right-side plan panel (resizable) */}
@@ -983,6 +1025,22 @@ export function ChatPanel() {
         />
       )}
       </div>{/* end flex row */}
+
+      {showInputBar && isMobileLayout && createPortal(
+        <div
+          ref={mobileInputDockRef}
+          role="region"
+          aria-label={t('input.placeholder')}
+          className="tokenicode-mobile-input-dock fixed inset-x-0 bottom-0 z-[500]
+            flex flex-col max-h-[min(62dvh,520px)] min-h-0
+            border-t border-border-subtle bg-bg-chat shadow-[0_-4px_24px_rgba(0,0,0,0.12)]
+            overflow-x-hidden overflow-y-visible overscroll-y-contain
+            pb-[max(0.5rem,env(safe-area-inset-bottom,0px))]"
+        >
+          <InputBar />
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }
@@ -1134,7 +1192,7 @@ function WelcomeScreen() {
 
   return (
     <>
-    <div className="flex flex-col items-center justify-center h-full text-center">
+    <div className="flex flex-col items-center py-6 sm:py-8 text-center">
       {/* App icon — customizable AI avatar */}
       <AiAvatar size="w-20 h-20" rounded="rounded-3xl" className="mb-6 shadow-glow" />
       <h2 className="text-xl font-semibold text-accent mb-2">
@@ -1199,7 +1257,7 @@ function EmptyReadyState() {
   const t = useT();
   const workingDirectory = useSettingsStore((s) => s.workingDirectory);
   return (
-    <div className="flex flex-col items-center justify-center h-full text-center">
+    <div className="flex flex-col items-center py-6 sm:py-8 text-center">
       {/* App icon — customizable AI avatar */}
       <AiAvatar size="w-16 h-16" rounded="rounded-2xl" className="mb-5 shadow-glow" />
       <h2 className="text-lg font-semibold text-accent mb-1">

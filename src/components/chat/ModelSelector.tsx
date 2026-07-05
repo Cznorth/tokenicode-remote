@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useMemo, Fragment } from 'react';
 import { useSettingsStore, MODEL_OPTIONS } from '../../stores/settingsStore';
+import { ChatToolbarDropdownMenu } from './ChatToolbarDropdownMenu';
 import { useChatStore, generateMessageId } from '../../stores/chatStore';
 import { useSessionStore } from '../../stores/sessionStore';
 import { useProviderStore } from '../../stores/providerStore';
@@ -32,18 +33,6 @@ export function ModelSelector({ disabled = false }: { disabled?: boolean }) {
   });
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-
-  // Close on outside click
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [open]);
 
   // Build display options: official Claude models + extra models from provider.
   // Deduplicate: if multiple Claude models map to the same provider model, keep only the first.
@@ -95,11 +84,12 @@ export function ModelSelector({ disabled = false }: { disabled?: boolean }) {
   const current = displayOptions.find((m) => m.id === selectedModel) || fallbackOption;
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative shrink-0">
       <button
-        onClick={() => !disabled && setOpen(!open)}
+        type="button"
+        onClick={() => !disabled && setOpen((v) => !v)}
         disabled={disabled}
-        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg
+        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg whitespace-nowrap
           text-xs text-text-muted hover:text-text-primary
           hover:bg-bg-secondary transition-smooth
           disabled:opacity-40 disabled:cursor-not-allowed"
@@ -116,10 +106,13 @@ export function ModelSelector({ disabled = false }: { disabled?: boolean }) {
         </svg>
       </button>
 
-      {open && (
-        <div className="absolute bottom-full right-0 mb-1 w-56
-          bg-bg-card border border-border-subtle rounded-xl shadow-lg
-          py-1 z-50 animate-in fade-in slide-in-from-bottom-1 duration-150">
+      <ChatToolbarDropdownMenu
+        open={open}
+        anchorRef={ref}
+        align="right"
+        className="w-56 rounded-xl"
+        onClose={() => setOpen(false)}
+      >
           {displayOptions.map((option, index) => (
             <Fragment key={option.id}>
               {option.isExtra && index > 0 && !displayOptions[index - 1].isExtra && (
@@ -165,8 +158,7 @@ export function ModelSelector({ disabled = false }: { disabled?: boolean }) {
               </button>
             </Fragment>
           ))}
-        </div>
-      )}
+      </ChatToolbarDropdownMenu>
     </div>
   );
 }

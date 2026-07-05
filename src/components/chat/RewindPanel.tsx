@@ -16,6 +16,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { useRewind, type RewindAction } from '../../hooks/useRewind';
 import { shortFilePath, relativeTime, type Turn } from '../../lib/turns';
 import { useT } from '../../lib/i18n';
+import { useIsMobileLayout } from '../../hooks/useIsMobileLayout';
 
 interface RewindPanelProps {
   onClose: () => void;
@@ -23,6 +24,10 @@ interface RewindPanelProps {
 
 export function RewindPanel({ onClose }: RewindPanelProps) {
   const t = useT();
+  const isMobileLayout = useIsMobileLayout();
+  const panelPositionClass = isMobileLayout
+    ? 'fixed inset-x-2 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] z-50 max-h-[min(55vh,420px)]'
+    : 'absolute bottom-full left-0 right-0 mb-2 mx-auto max-w-3xl';
   const { turns, executeRewind } = useRewind();
   const [selectedTurn, setSelectedTurn] = useState<Turn | null>(null);
   // Start focused on the newest turn (last item in chronological list)
@@ -167,9 +172,9 @@ export function RewindPanel({ onClose }: RewindPanelProps) {
   if (selectedTurn) {
     return (
       <div ref={panelRef}
-        className="absolute bottom-full left-0 right-0 mb-2 mx-auto max-w-3xl
+        className={`${panelPositionClass}
           rounded-xl border border-border-subtle bg-bg-card shadow-xl
-          overflow-hidden animate-in slide-in-from-bottom-2 duration-200 z-50">
+          overflow-hidden animate-in slide-in-from-bottom-2 duration-200 z-50`}>
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-2.5
           border-b border-border-subtle bg-amber-500/5">
@@ -273,10 +278,10 @@ export function RewindPanel({ onClose }: RewindPanelProps) {
   // ==================== Phase 1: Turn list ====================
   return (
     <div ref={panelRef}
-      className="absolute bottom-full left-0 right-0 mb-2 mx-auto max-w-3xl
+      className={`${panelPositionClass}
         rounded-xl border border-border-subtle bg-bg-card shadow-xl
         max-h-72 overflow-hidden animate-in slide-in-from-bottom-2 duration-200 z-50
-        flex flex-col">
+        flex flex-col`}>
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-2.5
         border-b border-border-subtle bg-amber-500/5 flex-shrink-0">

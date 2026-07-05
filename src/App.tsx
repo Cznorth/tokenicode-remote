@@ -20,6 +20,7 @@ import { bridge, onFileChange, getCapabilities } from './lib/bridge';
 import { isTauriRuntime } from './lib/bridge/runtime';
 import { useT } from './lib/i18n';
 import { openUrl } from '@tauri-apps/plugin-opener';
+import { useIsMobileLayout } from './hooks/useIsMobileLayout';
 import './App.css';
 
 /** Accent colors per theme for the slash in the icon */
@@ -94,6 +95,25 @@ function App() {
   // useAutoUpdateCheck();
 
   const caps = getCapabilities();
+  const isMobileLayout = useIsMobileLayout();
+  const toggleSidebar = useSettingsStore((s) => s.toggleSidebar);
+
+  // Mobile uses a drawer — start with chat full-screen, not split layout.
+  useEffect(() => {
+    if (!isMobileLayout) return;
+    if (useSettingsStore.getState().sidebarOpen) {
+      toggleSidebar();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when entering mobile layout
+  }, [isMobileLayout]);
+  const mobileInitRef = useRef(false);
+
+  // Phone layout: start with chat full-screen; sidebar opens as overlay drawer.
+  useEffect(() => {
+    if (!isMobileLayout || mobileInitRef.current || caps.fullDesktopShell) return;
+    mobileInitRef.current = true;
+    if (sidebarOpen) toggleSidebar();
+  }, [isMobileLayout, sidebarOpen, toggleSidebar, caps.fullDesktopShell]);
 
   // CLI update detection (desktop only)
   useEffect(() => {
@@ -415,6 +435,27 @@ function App() {
       main={mainPanel}
       secondary={<SecondaryPanel />}
     />
+  ) : isMobileLayout ? (
+    <div className="relative flex flex-1 min-h-0 overflow-hidden">
+      <main className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">{mainPanel}</main>
+      {sidebarOpen && (
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-black/45 backdrop-blur-[2px]"
+            onClick={toggleSidebar}
+            aria-hidden
+          />
+          <aside
+            className="fixed inset-y-0 left-0 z-50 w-[min(88vw,320px)] max-w-full
+              flex flex-col min-h-0 overflow-hidden
+              bg-bg-sidebar border-r border-border-subtle shadow-2xl
+              animate-in slide-in-from-left duration-200"
+          >
+            <Sidebar />
+          </aside>
+        </>
+      )}
+    </div>
   ) : (
     <div className="flex flex-col lg:flex-row flex-1 min-h-0 h-full overflow-hidden">
       <aside
@@ -430,7 +471,7 @@ function App() {
   );
 
   return (
-    <div className="flex flex-col flex-1 min-h-0 h-full overflow-hidden">
+    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
       {shell}
       {settingsOpen && <SettingsPanel />}
       {caps.fullDesktopShell && <CommandPalette />}

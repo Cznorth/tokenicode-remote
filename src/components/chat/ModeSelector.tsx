@@ -1,5 +1,6 @@
-import { type ReactNode, useState, useRef, useEffect } from 'react';
+import { type ReactNode, useState, useRef } from 'react';
 import { useSettingsStore, type SessionMode } from '../../stores/settingsStore';
+import { ChatToolbarDropdownMenu } from './ChatToolbarDropdownMenu';
 import { useChatStore, generateMessageId } from '../../stores/chatStore';
 import { useSessionStore } from '../../stores/sessionStore';
 import { useT } from '../../lib/i18n';
@@ -55,16 +56,6 @@ export function ModeSelector({ disabled = false }: { disabled?: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  // Close on outside click
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [open]);
-
   const current = MODES.find((m) => m.id === sessionMode) || MODES[0];
   const isBypass = sessionMode === 'bypass';
 
@@ -94,11 +85,12 @@ export function ModeSelector({ disabled = false }: { disabled?: boolean }) {
   };
 
   return (
-    <div ref={ref} className={`relative ${disabled ? 'opacity-40 pointer-events-none' : ''}`}>
+    <div ref={ref} className={`relative shrink-0 ${disabled ? 'opacity-40 pointer-events-none' : ''}`}>
       {/* Trigger button — shows current mode */}
       <button
-        onClick={() => setOpen(!open)}
-        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs whitespace-nowrap
           border transition-smooth cursor-pointer
           ${isBypass
             ? 'border-warning/30 bg-warning/10 text-warning'
@@ -115,10 +107,13 @@ export function ModeSelector({ disabled = false }: { disabled?: boolean }) {
       </button>
 
       {/* Dropdown menu — opens upward */}
-      {open && (
-        <div className="absolute bottom-full left-0 mb-1 min-w-[140px]
-          bg-bg-card border border-border-subtle rounded-lg shadow-lg
-          py-1 z-50 animate-fade-in">
+      <ChatToolbarDropdownMenu
+        open={open}
+        anchorRef={ref}
+        align="left"
+        className="min-w-[140px]"
+        onClose={() => setOpen(false)}
+      >
           {MODES.map((mode) => {
             const isActive = mode.id === sessionMode;
             return (
@@ -145,8 +140,7 @@ export function ModeSelector({ disabled = false }: { disabled?: boolean }) {
               </button>
             );
           })}
-        </div>
-      )}
+      </ChatToolbarDropdownMenu>
     </div>
   );
 }

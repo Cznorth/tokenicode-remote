@@ -9,6 +9,7 @@ import { IS_ALPHA } from '../../lib/edition';
 import { displayDeepSeekModelName } from '../../lib/deepseek-models';
 import { getCapabilities } from '../../lib/bridge';
 import { getConfiguredBridgeMode } from '../../lib/bridge/runtime';
+import { closeSidebarIfMobile } from '../../hooks/useIsMobileLayout';
 import { useRemoteFolderPicker } from '../../hooks/useRemoteFolderPicker';
 import { ProfileStatsModal } from '../profile/ProfileStatsModal';
 
@@ -51,6 +52,7 @@ export function Sidebar() {
     useChatStore.getState().ensureTab(newDraftId);
     useChatStore.getState().resetTab(newDraftId);
     useSessionStore.getState().addDraftSession(newDraftId, folderPath);
+    closeSidebarIfMobile();
   };
 
   const addExistingProject = async () => {
@@ -78,7 +80,7 @@ export function Sidebar() {
   // Window dragging handled via CSS -webkit-app-region: drag on the top strip
 
   return (
-    <div className="flex flex-col h-full min-h-0 overflow-hidden pt-2 lg:pt-8 pb-3">
+    <div className="flex flex-col h-full min-h-0 overflow-hidden pt-2 lg:pt-8 pb-3 mobile-safe-bottom">
       {/* Logo area */}
       <div
         className="flex items-center justify-between mb-6 px-5 cursor-default">
