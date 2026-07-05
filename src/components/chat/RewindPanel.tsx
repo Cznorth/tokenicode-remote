@@ -12,22 +12,35 @@
  *   4. Summarize from here
  *   5. Cancel
  */
-import { useState, useCallback, useEffect, useRef } from 'react';
+import {
+  useState,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type CSSProperties,
+  type RefObject,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { useRewind, type RewindAction } from '../../hooks/useRewind';
 import { shortFilePath, relativeTime, type Turn } from '../../lib/turns';
 import { useT } from '../../lib/i18n';
 import { useIsMobileLayout } from '../../hooks/useIsMobileLayout';
+import { useCloseOnOutsidePress } from '../../hooks/useCloseOnOutsidePress';
 
 interface RewindPanelProps {
   onClose: () => void;
+  /** Input area anchor — when set, panel is portaled above it (avoids dock overflow clip). */
+  anchorRef?: RefObject<HTMLElement | null>;
 }
 
-export function RewindPanel({ onClose }: RewindPanelProps) {
+export function RewindPanel({ onClose, anchorRef }: RewindPanelProps) {
   const t = useT();
   const isMobileLayout = useIsMobileLayout();
-  const panelPositionClass = isMobileLayout
-    ? 'fixed inset-x-2 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] z-50 max-h-[min(55vh,420px)]'
-    : 'absolute bottom-full left-0 right-0 mb-2 mx-auto max-w-3xl';
+  const usePortalLayout = isMobileLayout || !!anchorRef;
+  const panelPositionClass = 'absolute bottom-full left-0 right-0 mb-2 mx-auto max-w-3xl';
+  const [portalStyle, setPortalStyle] = useState<CSSProperties | null>(null);
   const { turns, executeRewind } = useRewind();
   const [selectedTurn, setSelectedTurn] = useState<Turn | null>(null);
   // Start focused on the newest turn (last item in chronological list)
@@ -38,6 +51,52 @@ export function RewindPanel({ onClose }: RewindPanelProps) {
   const [hoveredActionIdx, setHoveredActionIdx] = useState(-1);
   const panelRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const anchorForOutside = anchorRef ?? { current: null };
+
+  useLayoutEffect(() => {
+    if (!usePortalLayout) {
+      setPortalStyle(null);
+      return;
+    }
+    const resolveAnchor = (): HTMLElement | null => {
+      if (anchorRef?.current) return anchorRef.current;
+      return document.querySelector('.tokenicode-mobile-input-dock');
+    };
+    const measure = () => {
+      const el = resolveAnchor();
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const gap = 8;
+      const bottom = Math.max(gap, window.innerHeight - r.top + gap);
+      const roomAbove = r.top - gap - 12;
+      const maxHeight = Math.min(
+        selectedTurn ? Math.min(420, window.innerHeight * 0.55) : 288,
+        Math.max(140, roomAbove),
+      );
+      setPortalStyle({
+        position: 'fixed',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        width: 'min(48rem, calc(100vw - 1rem))',
+        bottom,
+        maxHeight,
+        zIndex: 600,
+      });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    const el = resolveAnchor();
+    if (el) ro.observe(el);
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
+    };
+  }, [usePortalLayout, anchorRef, selectedTurn]);
+
+  useCloseOnOutsidePress(true, anchorForOutside, onClose, panelRef);
 
   // Chronological order: oldest first, newest last (standard chat layout)
   const displayTurns = turns;
@@ -49,22 +108,6 @@ export function RewindPanel({ onClose }: RewindPanelProps) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
     }
   }, []);
-
-  // --- Close on outside click ---
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    };
-    const timer = setTimeout(() => {
-      document.addEventListener('mousedown', handler);
-    }, 50);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener('mousedown', handler);
-    };
-  }, [onClose]);
 
   // --- Action definitions ---
   const hasCheckpoint = !!selectedTurn?.checkpointUuid;
@@ -168,13 +211,28 @@ export function RewindPanel({ onClose }: RewindPanelProps) {
     items[idx]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
 
+  const shellClass = (phaseClass: string) =>
+    usePortalLayout
+      ? `rounded-xl border border-border-subtle bg-bg-card shadow-xl overflow-hidden
+          animate-in slide-in-from-bottom-2 duration-200 flex flex-col min-h-0 ${phaseClass}`
+      : `${panelPositionClass} rounded-xl border border-border-subtle bg-bg-card shadow-xl
+          overflow-hidden animate-in slide-in-from-bottom-2 duration-200 ${phaseClass}`;
+
+  const mountPanel = (node: ReactNode) => {
+    if (!usePortalLayout) return node;
+    return createPortal(node, document.body);
+  };
+
   // ==================== Phase 2: Confirmation ====================
   if (selectedTurn) {
-    return (
-      <div ref={panelRef}
-        className={`${panelPositionClass}
-          rounded-xl border border-border-subtle bg-bg-card shadow-xl
-          overflow-hidden animate-in slide-in-from-bottom-2 duration-200 z-50`}>
+    return mountPanel(
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        style={portalStyle ?? undefined}
+        className={shellClass('flex flex-col min-h-0')}
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-2.5
           border-b border-border-subtle bg-amber-500/5">
@@ -206,7 +264,7 @@ export function RewindPanel({ onClose }: RewindPanelProps) {
         </div>
 
         {/* Turn preview */}
-        <div className="px-4 py-3">
+        <div className="px-4 py-3 overflow-y-auto flex-1 min-h-0">
           <div className="flex items-start gap-2 mb-4">
             <div className="w-1 self-stretch rounded-full bg-amber-400/40 flex-shrink-0" />
             <div className="min-w-0">
@@ -271,17 +329,19 @@ export function RewindPanel({ onClose }: RewindPanelProps) {
             })}
           </div>
         </div>
-      </div>
+      </div>,
     );
   }
 
   // ==================== Phase 1: Turn list ====================
-  return (
-    <div ref={panelRef}
-      className={`${panelPositionClass}
-        rounded-xl border border-border-subtle bg-bg-card shadow-xl
-        max-h-72 overflow-hidden animate-in slide-in-from-bottom-2 duration-200 z-50
-        flex flex-col`}>
+  return mountPanel(
+    <div
+      ref={panelRef}
+      role="dialog"
+      aria-modal="true"
+      style={portalStyle ?? undefined}
+      className={shellClass(usePortalLayout ? 'flex flex-col' : 'max-h-72 flex flex-col')}
+    >
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-2.5
         border-b border-border-subtle bg-amber-500/5 flex-shrink-0">
@@ -402,6 +462,6 @@ export function RewindPanel({ onClose }: RewindPanelProps) {
           );
         })}
       </div>
-    </div>
+    </div>,
   );
 }

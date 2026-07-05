@@ -329,6 +329,7 @@ export function InputBar() {
 
   // Rewind state
   const [showRewindPanel, setShowRewindPanel] = useState(false);
+  const rewindAnchorRef = useRef<HTMLDivElement>(null);
   const { showRewind, canRewind } = useRewind();
   // lastEscTime removed — double-Esc rewind disabled (#36/#71)
 
@@ -1409,6 +1410,7 @@ export function InputBar() {
 
   return (
     <div
+      ref={rewindAnchorRef}
       className={`flex-shrink-0 bg-bg-chat min-h-0
         ${isMobileLayout
           ? 'px-2 pt-2 pb-1 border-t-0 w-full'
@@ -1417,7 +1419,11 @@ export function InputBar() {
       <div className="max-w-3xl mx-auto">
         {/* Rewind Panel — positioned above the input area */}
         {showRewindPanel && (
-          <RewindPanel key={selectedSessionId || 'new'} onClose={() => setShowRewindPanel(false)} />
+          <RewindPanel
+            key={selectedSessionId || 'new'}
+            anchorRef={rewindAnchorRef}
+            onClose={() => setShowRewindPanel(false)}
+          />
         )}
 
         {/* Floating approval card — plan_review, question, or permission awaiting user response */}
