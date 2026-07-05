@@ -79,47 +79,47 @@ export function RemoteFolderPicker({ open, title, onClose, onSelect }: RemoteFol
       }}
     >
       <div
-        className="w-full max-w-lg rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] shadow-xl flex flex-col max-h-[min(80vh,560px)]"
+        className="w-full max-w-lg rounded-xl border border-border-subtle bg-bg-card shadow-lg flex flex-col max-h-[min(80vh,560px)]"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="px-4 py-3 border-b border-[var(--border-subtle)] shrink-0">
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+        <div className="px-4 py-3 border-b border-border-subtle shrink-0">
+          <h2 className="text-sm font-semibold text-text-primary">
             {title ?? t('remoteFolderPicker.title')}
           </h2>
-          <p className="text-xs text-[var(--text-muted)] mt-1">{t('remoteFolderPicker.hint')}</p>
+          <p className="text-xs text-text-muted mt-1">{t('remoteFolderPicker.hint')}</p>
         </div>
 
-        <div className="px-4 py-2 border-b border-[var(--border-subtle)] shrink-0 flex items-center gap-2">
+        <div className="px-4 py-2 border-b border-border-subtle shrink-0 flex items-center gap-2">
           <button
             type="button"
             disabled={!parent || loading}
             onClick={() => parent && void loadDir(parent)}
-            className="shrink-0 p-1.5 rounded-lg border border-[var(--border-subtle)] text-[var(--text-muted)] hover:bg-[var(--bg-secondary)] disabled:opacity-40"
+            className="shrink-0 p-1.5 rounded-lg border border-border-subtle text-text-muted hover:bg-bg-secondary disabled:opacity-40"
             title={t('remoteFolderPicker.up')}
           >
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
               <path d="M8 12V4M4 8l4-4 4 4" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
-          <code className="flex-1 text-[11px] text-[var(--text-muted)] truncate block py-1">
+          <code className="flex-1 text-[11px] text-text-muted truncate block py-1">
             {currentPath || '…'}
           </code>
         </div>
 
-        <div className="flex-1 overflow-y-auto min-h-[200px] px-2 py-2">
+        <div className="flex-1 overflow-y-auto min-h-[200px] px-2 py-2 bg-bg-card">
           {loading ? (
-            <p className="text-sm text-[var(--text-muted)] text-center py-8">{t('remoteFolderPicker.loading')}</p>
+            <p className="text-sm text-text-muted text-center py-8">{t('remoteFolderPicker.loading')}</p>
           ) : error ? (
             <p className="text-sm text-red-500 text-center py-6 px-2">{error}</p>
           ) : entries.length === 0 ? (
-            <p className="text-sm text-[var(--text-muted)] text-center py-8">{t('remoteFolderPicker.empty')}</p>
+            <p className="text-sm text-text-muted text-center py-8">{t('remoteFolderPicker.empty')}</p>
           ) : (
             <ul className="space-y-0.5">
               {entries.map((row) => (
                 <li key={row.path}>
                   <button
                     type="button"
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-sm text-[var(--text-primary)] hover:bg-[var(--bg-secondary)]"
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left text-sm text-text-primary hover:bg-bg-secondary"
                     onClick={() => void loadDir(row.path)}
                   >
                     <svg
@@ -129,7 +129,7 @@ export function RemoteFolderPicker({ open, title, onClose, onSelect }: RemoteFol
                       fill="none"
                       stroke="currentColor"
                       strokeWidth="1.5"
-                      className="shrink-0 text-[var(--text-tertiary)]"
+                      className="shrink-0 text-text-tertiary"
                     >
                       <path d="M2 4h4l2 2h6v7H2V4z" />
                     </svg>
@@ -141,10 +141,10 @@ export function RemoteFolderPicker({ open, title, onClose, onSelect }: RemoteFol
           )}
         </div>
 
-        <div className="px-4 py-3 border-t border-[var(--border-subtle)] flex gap-2 justify-end shrink-0">
+        <div className="px-4 py-3 border-t border-border-subtle flex gap-2 justify-end shrink-0 bg-bg-card">
           <button
             type="button"
-            className="px-4 py-2 rounded-lg text-sm text-[var(--text-muted)] hover:bg-[var(--bg-secondary)]"
+            className="px-4 py-2 rounded-lg text-sm text-text-muted hover:bg-bg-secondary"
             onClick={onClose}
           >
             {t('remoteFolderPicker.cancel')}
@@ -152,7 +152,7 @@ export function RemoteFolderPicker({ open, title, onClose, onSelect }: RemoteFol
           <button
             type="button"
             disabled={!currentPath || loading}
-            className="px-4 py-2 rounded-lg text-sm font-medium bg-[var(--accent)] text-white disabled:opacity-50"
+            className="px-4 py-2 rounded-lg text-sm font-medium bg-accent text-text-inverse disabled:opacity-50"
             onClick={() => {
               if (currentPath) {
                 onSelect(currentPath);
