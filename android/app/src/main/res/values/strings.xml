@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Tokenicode Remote</string>
+    <string name="title_activity_main">Tokenicode Remote</string>
+    <string name="package_name">com.cznorth.tokenicode.remote</string>
+    <string name="custom_url_scheme">com.cznorth.tokenicode.remote</string>
+</resources>

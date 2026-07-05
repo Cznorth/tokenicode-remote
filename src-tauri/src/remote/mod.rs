@@ -36,17 +36,8 @@ pub fn default_listen_addr() -> Result<SocketAddr, String> {
         .and_then(|s| s.parse().ok())
         .unwrap_or(8787);
 
-    let host = if token::allow_lan_bind() {
-        std::env::var("TOKENICODE_REMOTE_HOST").unwrap_or_else(|_| "0.0.0.0".into())
-    } else {
-        std::env::var("TOKENICODE_REMOTE_HOST").unwrap_or_else(|_| "127.0.0.1".into())
-    };
-
-    if host == "0.0.0.0" && !token::allow_lan_bind() {
-        return Err(
-            "绑定 0.0.0.0 需设置 TOKENICODE_REMOTE_ALLOW_LAN=1".to_string(),
-        );
-    }
+    // 默认 0.0.0.0，便于手机/局域网访问 PC；仅本机可设 TOKENICODE_REMOTE_HOST=127.0.0.1
+    let host = std::env::var("TOKENICODE_REMOTE_HOST").unwrap_or_else(|_| "0.0.0.0".into());
 
     host.parse::<std::net::IpAddr>()
         .map_err(|e| format!("invalid TOKENICODE_REMOTE_HOST: {}", e))

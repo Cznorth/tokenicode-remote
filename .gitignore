@@ -48,8 +48,21 @@ configs/*.json
 # npm lock (project uses pnpm)
 package-lock.json
 
+# Android / Capacitor build outputs (android/ 工程本身可提交)
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+*.apk
+*.aab
+
 # Obsidian
 .obsidian/
+
+# Local agent / tooling (not project source)
+.claude/
+.codegraph/daemon.pid
+.codex/
 
 # TypeScript / Vite emitted artifacts (source: vite.config.ts)
 *.tsbuildinfo

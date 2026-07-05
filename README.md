@@ -16,9 +16,8 @@ cargo run --bin tokenicode-server
 | 变量 | 说明 | 默认 |
 |------|------|------|
 | `TOKENICODE_REMOTE_PORT` | 监听端口 | `8787` |
-| `TOKENICODE_REMOTE_HOST` | 绑定地址（局域网可设为 `0.0.0.0`） | `127.0.0.1` |
+| `TOKENICODE_REMOTE_HOST` | 绑定地址；仅本机可设为 `127.0.0.1` | `0.0.0.0`（所有网卡） |
 | `TOKENICODE_REMOTE_TOKEN` | Bearer 令牌；未设置时自动生成并写入 `~/.tokenicode/remote_token` | 自动生成 |
-| `TOKENICODE_REMOTE_ALLOW_LAN` | 允许绑定 `0.0.0.0`（需显式 `=1`） | 关 |
 | `TOKENICODE_REMOTE_CORS_ORIGINS` | 逗号分隔的浏览器 Origin 白名单（例 `http://192.168.1.5:1420`） | 无（仅同源/无 Origin 请求） |
 | `TOKENICODE_REMOTE_ENABLE=1` | 在 **Tauri 桌面** 启动时同时拉起内嵌 HTTP（进程管理与独立 `tokenicode-server` 不共享，手机请用二进制服务） | 关 |
 
@@ -32,6 +31,22 @@ pnpm run build:web   # 或 pnpm dev --mode web
 ```
 
 浏览器打开后先进入 **连接页**，填写电脑服务地址（如 `http://192.168.x.x:8787`）与可选令牌。
+
+### Android APK（Capacitor）
+
+手机端为 **Web 远程壳**：不内置 Claude CLI，需电脑运行 `tokenicode-server`（默认 `0.0.0.0:8787`），与浏览器用法相同。
+
+**环境**：JDK 17+、Android SDK（Android Studio 安装即可）。首次需接受 SDK 许可。
+
+```bash
+pnpm install
+pnpm run android:apk:debug
+```
+
+产物：`android/app/build/outputs/apk/debug/app-debug.apk`。
+
+- 日常开发：`pnpm run build:android` 同步前端到 `android/`；用 Android Studio 打开 `android/` 目录调试。
+- 发布签名包：在 Android Studio 中 **Build → Generate Signed Bundle / APK**，或配置 `android/app/build.gradle` 的 signingConfigs 后执行 `gradlew assembleRelease`。
 
 ### 前端 bridge
 

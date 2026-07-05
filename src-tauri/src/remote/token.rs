@@ -50,12 +50,6 @@ pub fn resolve_remote_token() -> Result<String, String> {
     Ok(token)
 }
 
-pub fn allow_lan_bind() -> bool {
-    std::env::var("TOKENICODE_REMOTE_ALLOW_LAN")
-        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-        .unwrap_or(false)
-}
-
 pub fn cors_allowed_origins() -> Vec<String> {
     std::env::var("TOKENICODE_REMOTE_CORS_ORIGINS")
         .ok()
