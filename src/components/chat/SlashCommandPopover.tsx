@@ -1,7 +1,7 @@
 import { useEffect, useRef, useMemo } from 'react';
 import { useCommandStore } from '../../stores/commandStore';
 import { useT, t as tStatic } from '../../lib/i18n';
-import type { UnifiedCommand } from '../../lib/tauri-bridge';
+import type { UnifiedCommand } from '../../lib/bridge';
 
 interface SlashCommandPopoverProps {
   query: string;

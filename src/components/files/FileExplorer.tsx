@@ -1,9 +1,9 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { FileNode } from '../../lib/tauri-bridge';
+import { FileNode } from '../../lib/bridge';
 import { useFileStore, FileChangeKind } from '../../stores/fileStore';
 import { useSettingsStore } from '../../stores/settingsStore';
-import { bridge } from '../../lib/tauri-bridge';
+import { bridge } from '../../lib/bridge';
 import { isMac } from '../../lib/platform';
 import { useT } from '../../lib/i18n';
 import { startTreeDrag, moveTreeDrag, endTreeDrag } from '../../lib/drag-state';

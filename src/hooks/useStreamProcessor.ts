@@ -10,7 +10,7 @@ import {
 import { useSessionStore } from '../stores/sessionStore';
 import { useAgentStore, resolveAgentId, getAgentDepth } from '../stores/agentStore';
 import { useFileStore } from '../stores/fileStore';
-import { bridge, onClaudeStream, onClaudeStderr } from '../lib/tauri-bridge';
+import { bridge, onClaudeStream, onClaudeStderr } from '../lib/bridge';
 import { envFingerprint, resolveModelForProvider, resolveThinkingLevelForProvider } from '../lib/api-provider';
 import { useProviderStore } from '../stores/providerStore';
 import { t } from '../lib/i18n';
@@ -28,6 +28,7 @@ const ERROR_CATEGORIES: ReadonlyArray<{ pattern: RegExp; i18nKey: string }> = [
   { pattern: /network|fetch.failed|dns/i, i18nKey: 'error.networkError' },
   { pattern: /permission.denied|operation.not.permitted|access.denied|forbidden/i, i18nKey: 'error.permissionDenied' },
   { pattern: /overloaded|capacity|503|service.unavailable/i, i18nKey: 'error.serviceUnavailable' },
+  { pattern: /\b502\b|server_error|bad.gateway/i, i18nKey: 'error.gateway502' },
   { pattern: /not.installed|command.not.found/i, i18nKey: 'error.cliNotInstalled' },
   { pattern: /token.*limit|context.*length|too.long/i, i18nKey: 'error.tokenLimit' },
 ];
@@ -37,6 +38,62 @@ export function formatErrorForUser(raw: string): string {
   const match = ERROR_CATEGORIES.find((c) => c.pattern.test(raw));
   const friendly = match ? t(match.i18nKey) : t('error.genericFallback');
   return `${friendly}\n\n<details>\n<summary>${t('error.showDetails')}</summary>\n\n\`\`\`\n${raw}\n\`\`\`\n\n</details>`;
+}
+
+/** CLI system stream events (init / error / api_retry / status). */
+function handleSystemStreamSubtype(
+  tabId: string,
+  msg: Record<string, unknown>,
+  store: ReturnType<typeof useChatStore.getState>,
+) {
+  const subtype = msg.subtype as string | undefined;
+  if (subtype === 'init') {
+    store.setSessionMeta(tabId, { model: msg.model as string | undefined });
+    return;
+  }
+  if (subtype === 'error') {
+    const rawError = String(msg.message || msg.error || 'System error');
+    store.addMessage(tabId, {
+      id: generateMessageId(),
+      role: 'system',
+      type: 'text',
+      content: formatErrorForUser(rawError),
+      timestamp: Date.now(),
+    });
+    store.setActivityStatus(tabId, { phase: 'error' });
+    return;
+  }
+  if (subtype === 'api_retry') {
+    const attempt = Number(msg.attempt) || 1;
+    const maxRetries = Number(msg.max_retries) || 10;
+    const errorStatus = msg.error_status != null ? String(msg.error_status) : '';
+    const err = String(msg.error || 'server_error');
+    store.setSessionStatus(tabId, 'running');
+    store.setActivityStatus(tabId, { phase: 'thinking' });
+    const tab = store.getTab(tabId);
+    const lastShown = tab?.sessionMeta.apiRetryLastShownAttempt ?? 0;
+    if (attempt <= lastShown) return;
+    store.setSessionMeta(tabId, { apiRetryLastShownAttempt: attempt });
+    const statusLabel = errorStatus || err;
+    const retryText = t('stream.apiRetry')
+      .replace('{status}', statusLabel)
+      .replace('{attempt}', String(attempt))
+      .replace('{max}', String(maxRetries));
+    store.addMessage(tabId, {
+      id: `api_retry_${attempt}`,
+      role: 'system',
+      type: 'text',
+      content: retryText,
+      commandType: 'info',
+      timestamp: Date.now(),
+    });
+    return;
+  }
+  if (subtype === 'status' && msg.status === 'requesting') {
+    store.setSessionStatus(tabId, 'running');
+    store.setActivityStatus(tabId, { phase: 'thinking' });
+    return;
+  }
 }
 
 // --- Streaming text buffer (rAF-throttled + interval fallback, per-stdinId) ---
@@ -695,18 +752,7 @@ export function useStreamProcessor(config: StreamProcessorConfig) {
         break;
       }
       case 'system':
-        if (msg.subtype === 'init') {
-          store.setSessionMeta(tabId, { model: msg.model });
-        } else if (msg.subtype === 'error') {
-          // FI-3: Surface system errors in background tabs too
-          store.addMessage(tabId, {
-            id: generateMessageId(),
-            role: 'system',
-            type: 'text',
-            content: formatErrorForUser(msg.message || msg.error || 'System error'),
-            timestamp: Date.now(),
-          });
-        }
+        handleSystemStreamSubtype(tabId, msg, store);
         break;
     }
   }, [exitPlanModeSeenRef]);
@@ -1060,22 +1106,7 @@ export function useStreamProcessor(config: StreamProcessorConfig) {
       }
 
       case 'system':
-        if (msg.subtype === 'init') {
-          setSessionMeta({ model: msg.model });
-        } else if (msg.subtype === 'error') {
-          // FI-3: Surface system-level errors instead of silently dropping them
-          const rawError = msg.message || msg.error || 'System error';
-          addMessage({
-            id: generateMessageId(),
-            role: 'system',
-            type: 'text',
-            content: formatErrorForUser(rawError),
-            timestamp: Date.now(),
-          });
-        } else {
-          // FI-3: Log unknown subtypes so we know what we're missing
-          console.warn('[TOKENICODE] Unhandled system subtype:', msg.subtype, msg);
-        }
+        handleSystemStreamSubtype(tabId, msg, useChatStore.getState());
         break;
 
       case 'assistant': {
@@ -1714,6 +1745,7 @@ export function useStreamProcessor(config: StreamProcessorConfig) {
             totalOutputTokens: (meta.totalOutputTokens || 0) + (resultOutput - streamedOutput),
             turnStartTime: undefined,
             lastProgressAt: undefined,
+            apiRetryLastShownAttempt: undefined,
           });
         }
         agentActions.completeAll(

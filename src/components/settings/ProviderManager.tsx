@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, useCallback, useRef } from 'react';
 import { useProviderStore } from '../../stores/providerStore';
-import { bridge } from '../../lib/tauri-bridge';
+import { bridge } from '../../lib/bridge';
 import { useT } from '../../lib/i18n';
 import { type PresetProvider } from '../../lib/provider-presets';
 import { parseAndValidate, importAsProvider, exportProvider } from '../../lib/api-config';

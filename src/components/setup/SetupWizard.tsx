@@ -7,7 +7,7 @@ import { AiAvatar } from '../shared/AiAvatar';
 import {
   bridge,
   onDownloadProgress,
-} from '../../lib/tauri-bridge';
+} from '../../lib/bridge';
 
 /** Detect if an error message looks like a permission/access issue */
 function isPermissionError(msg: string): boolean {

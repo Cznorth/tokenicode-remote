@@ -190,6 +190,15 @@ const messages: Record<Locale, Record<string, string>> = {
     'project.directoryMissing': '项目文件夹已被移动或删除，请重新选择',
     'project.reselect': '重新选择',
 
+    // RemoteFolderPicker
+    'remoteFolderPicker.title': '选择电脑上的项目文件夹',
+    'remoteFolderPicker.hint': '浏览电脑端目录，点击文件夹进入，选好后点「使用此文件夹」。',
+    'remoteFolderPicker.up': '上一级',
+    'remoteFolderPicker.loading': '正在加载…',
+    'remoteFolderPicker.empty': '此目录下没有子文件夹',
+    'remoteFolderPicker.cancel': '取消',
+    'remoteFolderPicker.selectHere': '使用此文件夹',
+
     // Error classification
     'error.technicalSummary': '遇到了一个技术问题，通常重试即可解决。',
     'error.showDetails': '查看详情',
@@ -200,6 +209,8 @@ const messages: Record<Locale, Record<string, string>> = {
     'error.networkError': '🌐 网络连接失败，请检查网络设置或稍后重试。',
     'error.permissionDenied': '🚫 操作被拒绝，请检查权限设置。',
     'error.serviceUnavailable': '🔧 服务暂时繁忙，请稍后重试。',
+    'error.gateway502': '🔧 上游 API 返回 502（网关/代理异常），CLI 正在自动重试…',
+    'stream.apiRetry': '上游暂时不可用（{status}），正在重试 {attempt}/{max}…',
     'error.cliNotInstalled': '⚙️ CLI 未正确安装，请在设置中重新安装。',
     'error.tokenLimit': '📏 对话太长了，请新建一个任务继续。',
     'error.genericFallback': '出了点问题，请稍后重试。',
@@ -904,6 +915,15 @@ const messages: Record<Locale, Record<string, string>> = {
     'project.directoryMissing': 'Project folder has been moved or deleted. Please select a new one.',
     'project.reselect': 'Reselect',
 
+    // RemoteFolderPicker
+    'remoteFolderPicker.title': 'Choose project folder on your computer',
+    'remoteFolderPicker.hint': 'Browse directories on the computer. Open a folder, then choose “Use this folder”.',
+    'remoteFolderPicker.up': 'Parent folder',
+    'remoteFolderPicker.loading': 'Loading…',
+    'remoteFolderPicker.empty': 'No subfolders here',
+    'remoteFolderPicker.cancel': 'Cancel',
+    'remoteFolderPicker.selectHere': 'Use this folder',
+
     // Error classification
     'error.technicalSummary': 'A technical issue occurred. Retrying usually resolves it.',
     'error.showDetails': 'Show details',
@@ -914,6 +934,8 @@ const messages: Record<Locale, Record<string, string>> = {
     'error.networkError': '🌐 Network connection failed. Please check your network settings or try again later.',
     'error.permissionDenied': '🚫 Operation was denied. Please check your permissions.',
     'error.serviceUnavailable': '🔧 Service is temporarily busy. Please try again later.',
+    'error.gateway502': '🔧 Upstream API returned 502 (gateway/proxy). CLI is retrying automatically…',
+    'stream.apiRetry': 'Upstream temporarily unavailable ({status}), retrying {attempt}/{max}…',
     'error.cliNotInstalled': '⚙️ CLI is not properly installed. Please reinstall in settings.',
     'error.tokenLimit': '📏 Conversation is too long. Please start a new task to continue.',
     'error.genericFallback': 'Something went wrong. Please try again later.',

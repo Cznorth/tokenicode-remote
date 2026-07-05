@@ -70,7 +70,7 @@ export function PlanReviewCard({ message, floating }: Props) {
       const stdinId = getActiveTabState().sessionMeta.stdinId;
       if (stdinId) {
         try {
-          const { bridge } = await import('../../lib/tauri-bridge');
+          const { bridge } = await import('../../lib/bridge');
           await bridge.respondPermission(
             stdinId,
             permData.requestId,

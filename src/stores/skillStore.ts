@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { bridge, SkillInfo } from '../lib/tauri-bridge';
+import { bridge, SkillInfo } from '../lib/bridge';
 
 interface SkillState {
   skills: SkillInfo[];

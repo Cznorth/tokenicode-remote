@@ -14,7 +14,7 @@ import { useMemo, useCallback } from 'react';
 import { useChatStore, useActiveTab, getActiveTabState, generateMessageId } from '../stores/chatStore';
 import { useSessionStore } from '../stores/sessionStore';
 import { useSettingsStore } from '../stores/settingsStore';
-import { bridge } from '../lib/tauri-bridge';
+import { bridge } from '../lib/bridge';
 import { parseTurns, type Turn } from '../lib/turns';
 import { t } from '../lib/i18n';
 

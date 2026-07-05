@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, memo } from 'react';
-import { SessionListItem } from '../../lib/tauri-bridge';
+import { SessionListItem } from '../../lib/bridge';
 import { useT } from '../../lib/i18n';
 import { t as tStatic } from '../../lib/i18n';
 

@@ -7,7 +7,7 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { useLightboxStore } from './ImageLightbox';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useFileStore } from '../../stores/fileStore';
-import { bridge } from '../../lib/tauri-bridge';
+import { bridge } from '../../lib/bridge';
 import { useT } from '../../lib/i18n';
 
 /* ================================================================

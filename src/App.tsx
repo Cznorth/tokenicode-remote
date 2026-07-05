@@ -16,7 +16,8 @@ import { useChatStore } from './stores/chatStore';
 import { useSessionStore } from './stores/sessionStore';
 import { APP_NAME } from './lib/edition';
 import { useAgentStore } from './stores/agentStore';
-import { bridge, onFileChange } from './lib/tauri-bridge';
+import { bridge, onFileChange, getCapabilities } from './lib/bridge';
+import { isTauriRuntime } from './lib/bridge/runtime';
 import { useT } from './lib/i18n';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import './App.css';
@@ -77,6 +78,7 @@ function App() {
   const fontFamily = useSettingsStore((s) => s.fontFamily);
   const monoFontFollowsInterface = useSettingsStore((s) => s.monoFontFollowsInterface);
   const settingsOpen = useSettingsStore((s) => s.settingsOpen);
+  const sidebarOpen = useSettingsStore((s) => s.sidebarOpen);
   const workingDirectory = useSettingsStore((s) => s.workingDirectory);
   const lastSeenVersion = useSettingsStore((s) => s.lastSeenVersion);
   const setLastSeenVersion = useSettingsStore((s) => s.setLastSeenVersion);
@@ -91,8 +93,11 @@ function App() {
   // Auto-check for app updates on startup (disabled to diagnose startup error)
   // useAutoUpdateCheck();
 
-  // CLI update detection: check on startup + poll every 30 minutes
+  const caps = getCapabilities();
+
+  // CLI update detection (desktop only)
   useEffect(() => {
+    if (!caps.cliUpdateCheck) return;
     const checkCliUpdate = () => {
       bridge.checkCliUpdate().then((result) => {
         useSettingsStore.setState({
@@ -112,10 +117,12 @@ function App() {
   tRef.current = t;
 
   useEffect(() => {
+    if (!isTauriRuntime()) return;
     let unlisten: (() => void) | null = null;
-    import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
+    void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
       const win = getCurrentWindow();
-      win.onCloseRequested(async (event) => {
+      void win
+        .onCloseRequested(async (event) => {
         if (closePendingRef.current) { event.preventDefault(); return; }
         event.preventDefault();
         closePendingRef.current = true;
@@ -134,9 +141,17 @@ function App() {
         } finally {
           closePendingRef.current = false;
         }
-      }).then((fn) => { unlisten = fn; });
+      })
+        .then((fn) => {
+          unlisten = fn;
+        })
+        .catch((err) => {
+          console.warn('[App] onCloseRequested unavailable:', err);
+        });
     });
-    return () => { unlisten?.(); };
+    return () => {
+      unlisten?.();
+    };
   }, []);
 
   // TK-329: On app startup (incl. browser refresh), detect and kill orphaned backend processes.
@@ -157,6 +172,7 @@ function App() {
   // macOS Full Disk Access check — detect TCC restrictions on startup
   const [showPermDialog, setShowPermDialog] = useState(false);
   useEffect(() => {
+    if (!isTauriRuntime()) return;
     const isMac = navigator.userAgent.includes('Mac');
     if (!isMac) return;
     // Skip if user previously dismissed the dialog
@@ -249,6 +265,7 @@ function App() {
 
   // Update macOS dock icon when color theme changes
   useEffect(() => {
+    if (!isTauriRuntime()) return;
     updateDockIcon(colorTheme, theme);
   }, [colorTheme, theme]);
 
@@ -340,7 +357,7 @@ function App() {
 
   // Load file tree + start watcher when working directory changes
   useEffect(() => {
-    if (!workingDirectory) return;
+    if (!workingDirectory || !caps.fileWatcher) return;
 
     // Unwatch previous directory
     if (prevDirRef.current && prevDirRef.current !== workingDirectory) {
@@ -362,6 +379,7 @@ function App() {
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    if (!caps.fileWatcher) return;
     const unlisten = onFileChange((event) => {
       // Defense-in-depth: skip paths under noisy directories (also filtered in Rust)
       const filtered = event.paths.filter((p) =>
@@ -387,17 +405,35 @@ function App() {
       unlisten.then((fn) => fn());
       if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
     };
-  }, [markFileChanged, refreshTree]);
+  }, [markFileChanged, refreshTree, caps.fileWatcher]);
+
+  const mainPanel = <ChatPanel key={selectedSessionId || 'new'} />;
+
+  const shell = caps.fullDesktopShell ? (
+    <AppShell
+      sidebar={<Sidebar />}
+      main={mainPanel}
+      secondary={<SecondaryPanel />}
+    />
+  ) : (
+    <div className="flex flex-col lg:flex-row flex-1 min-h-0 h-full overflow-hidden">
+      <aside
+        className={`w-full lg:w-72 lg:max-w-[85vw] shrink-0 border-b lg:border-b-0 lg:border-r border-border-subtle
+          flex flex-col min-h-0 overflow-hidden
+          max-h-[42vh] lg:max-h-none lg:h-full
+          ${sidebarOpen ? '' : 'hidden lg:flex'}`}
+      >
+        <Sidebar />
+      </aside>
+      <main className="flex flex-col flex-1 min-h-0 min-w-0 overflow-hidden">{mainPanel}</main>
+    </div>
+  );
 
   return (
-    <>
-      <AppShell
-        sidebar={<Sidebar />}
-        main={<ChatPanel key={selectedSessionId || 'new'} />}
-        secondary={<SecondaryPanel />}
-      />
-      <CommandPalette />
+    <div className="flex flex-col flex-1 min-h-0 h-full overflow-hidden">
+      {shell}
       {settingsOpen && <SettingsPanel />}
+      {caps.fullDesktopShell && <CommandPalette />}
       <ImageLightbox />
       {showChangelog && currentAppVersion && (
         <ChangelogModal
@@ -460,7 +496,7 @@ function App() {
         </div>
       )}
       <Toast />
-    </>
+    </div>
   );
 }
 

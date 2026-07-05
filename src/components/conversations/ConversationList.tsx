@@ -4,8 +4,8 @@ import { useChatStore, generateMessageId } from '../../stores/chatStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useFileStore } from '../../stores/fileStore';
 import { useAgentStore } from '../../stores/agentStore';
-import { bridge, SessionListItem } from '../../lib/tauri-bridge';
-import { listen } from '@tauri-apps/api/event';
+import { bridge, SessionListItem } from '../../lib/bridge';
+import { isTauriRuntime } from '../../lib/bridge/runtime';
 import { save } from '@tauri-apps/plugin-dialog';
 import { useT } from '../../lib/i18n';
 import { parseSessionMessages } from '../../lib/session-loader';
@@ -189,13 +189,22 @@ export function ConversationList() {
     return () => clearInterval(interval);
   }, []);
 
-  // Listen for sessions:changed event for instant refresh
+  // Listen for sessions:changed event for instant refresh (desktop only)
   useEffect(() => {
+    if (!isTauriRuntime()) return;
     let unlisten: (() => void) | undefined;
-    listen('sessions:changed', () => {
-      fetchSessions();
-    }).then((fn) => { unlisten = fn; }).catch(() => {});
-    return () => { unlisten?.(); };
+    void import('@tauri-apps/api/event').then(({ listen }) => {
+      listen('sessions:changed', () => {
+        fetchSessions();
+      })
+        .then((fn) => {
+          unlisten = fn;
+        })
+        .catch(() => {});
+    });
+    return () => {
+      unlisten?.();
+    };
   }, [fetchSessions]);
 
   // Debounce content search: 300ms after searchQuery changes, ≥2 chars

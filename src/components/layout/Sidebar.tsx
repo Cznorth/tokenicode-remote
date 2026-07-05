@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { open } from '@tauri-apps/plugin-dialog';
 import { useSettingsStore, MODEL_OPTIONS } from '../../stores/settingsStore';
 import { useChatStore, useActiveTab } from '../../stores/chatStore';
 import { useSessionStore } from '../../stores/sessionStore';
@@ -8,6 +7,9 @@ import { useT } from '../../lib/i18n';
 import { useAgentStore } from '../../stores/agentStore';
 import { IS_ALPHA } from '../../lib/edition';
 import { displayDeepSeekModelName } from '../../lib/deepseek-models';
+import { getCapabilities } from '../../lib/bridge';
+import { getConfiguredBridgeMode } from '../../lib/bridge/runtime';
+import { useRemoteFolderPicker } from '../../hooks/useRemoteFolderPicker';
 import { ProfileStatsModal } from '../profile/ProfileStatsModal';
 
 /** Map raw model ID to friendly display name */
@@ -26,6 +28,7 @@ function formatTokenCount(n: number): string {
 
 export function Sidebar() {
   const [profileOpen, setProfileOpen] = useState(false);
+  const { pickRemoteFolder, remoteFolderPicker } = useRemoteFolderPicker();
   const toggleSidebar = useSettingsStore((s) => s.toggleSidebar);
   const toggleSettings = useSettingsStore((s) => s.toggleSettings);
   const setSecondaryTab = useSettingsStore((s) => s.setSecondaryTab);
@@ -51,6 +54,17 @@ export function Sidebar() {
   };
 
   const addExistingProject = async () => {
+    if (getConfiguredBridgeMode() === 'remote') {
+      const path = await pickRemoteFolder(t('sidebar.addProjectTitle'));
+      if (path) startProjectDraft(path);
+      return;
+    }
+    if (!getCapabilities().nativeDialogs) {
+      const path = window.prompt(t('sidebar.addProjectTitle') + '\n\n输入电脑上的项目文件夹绝对路径：');
+      if (path?.trim()) startProjectDraft(path.trim());
+      return;
+    }
+    const { open } = await import('@tauri-apps/plugin-dialog');
     const selected = await open({
       directory: true,
       multiple: false,
@@ -64,7 +78,7 @@ export function Sidebar() {
   // Window dragging handled via CSS -webkit-app-region: drag on the top strip
 
   return (
-    <div className="flex flex-col h-full pt-8 pb-4">
+    <div className="flex flex-col h-full min-h-0 overflow-hidden pt-2 lg:pt-8 pb-3">
       {/* Logo area */}
       <div
         className="flex items-center justify-between mb-6 px-5 cursor-default">
@@ -175,27 +189,31 @@ export function Sidebar() {
       </div>
 
       {/* Footer */}
-      <div className="pt-3 mt-3 border-t border-border-subtle px-3">
-        <button onClick={() => setSecondaryTab('preview')}
-          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl
-            text-sm text-text-muted hover:bg-bg-secondary hover:text-text-primary
-            transition-smooth">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"
-            stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
-            <path d="M2 4h12v8H2zM5 14h6" />
-          </svg>
-          {t('panel.preview')}
-        </button>
-        <button onClick={() => setSecondaryTab('skills')}
-          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl
-            text-sm text-text-muted hover:bg-bg-secondary hover:text-text-primary
-            transition-smooth">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"
-            stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
-            <path d="M8 1L1 4.5l7 3.5 7-3.5L8 1zM1 11.5l7 3.5 7-3.5M1 8l7 3.5L15 8" />
-          </svg>
-          {t('panel.skills')}
-        </button>
+      <div className="pt-3 mt-3 border-t border-border-subtle px-3 flex-shrink-0">
+        {getCapabilities().fullDesktopShell && (
+          <>
+            <button onClick={() => setSecondaryTab('preview')}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl
+                text-sm text-text-muted hover:bg-bg-secondary hover:text-text-primary
+                transition-smooth">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"
+                stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+                <path d="M2 4h12v8H2zM5 14h6" />
+              </svg>
+              {t('panel.preview')}
+            </button>
+            <button onClick={() => setSecondaryTab('skills')}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl
+                text-sm text-text-muted hover:bg-bg-secondary hover:text-text-primary
+                transition-smooth">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none"
+                stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+                <path d="M8 1L1 4.5l7 3.5 7-3.5L8 1zM1 11.5l7 3.5 7-3.5M1 8l7 3.5L15 8" />
+              </svg>
+              {t('panel.skills')}
+            </button>
+          </>
+        )}
         <button onClick={toggleSettings}
           className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl
             text-sm text-text-muted hover:bg-bg-secondary hover:text-text-primary
@@ -215,6 +233,7 @@ export function Sidebar() {
         </button>
       </div>
       <ProfileStatsModal open={profileOpen} onClose={() => setProfileOpen(false)} />
+      {remoteFolderPicker}
     </div>
   );
 }

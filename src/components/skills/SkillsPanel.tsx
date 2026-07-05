@@ -4,9 +4,9 @@ import { useSkillStore } from '../../stores/skillStore';
 import { useFileStore } from '../../stores/fileStore';
 import { useCommandStore } from '../../stores/commandStore';
 import { useSettingsStore } from '../../stores/settingsStore';
-import { bridge } from '../../lib/tauri-bridge';
+import { bridge } from '../../lib/bridge';
 import { useT } from '../../lib/i18n';
-import type { SkillInfo, SkillTranslation, SkillTranslationConfig } from '../../lib/tauri-bridge';
+import type { SkillInfo, SkillTranslation, SkillTranslationConfig } from '../../lib/bridge';
 
 type TranslationMap = Record<string, { name: string; description: string }>;
 

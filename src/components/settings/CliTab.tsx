@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { bridge, type CliCandidate } from '../../lib/tauri-bridge';
+import { bridge, type CliCandidate } from '../../lib/bridge';
 import { useT } from '../../lib/i18n';
 import { APP_NAME } from '../../lib/edition';
 import { stripAnsi } from '../../lib/strip-ansi';
@@ -73,7 +73,7 @@ export function CliTab() {
     setDownloadPercent(0);
     setPhase('downloading');
 
-    const { onDownloadProgress } = await import('../../lib/tauri-bridge');
+    const { onDownloadProgress } = await import('../../lib/bridge');
     const unlisten = await onDownloadProgress((event) => {
       setDownloadPercent(event.percent);
       const p = event.phase;
@@ -120,7 +120,7 @@ export function CliTab() {
     setDownloadPercent(0);
     setPhase('idle');
 
-    const { onDownloadProgress } = await import('../../lib/tauri-bridge');
+    const { onDownloadProgress } = await import('../../lib/bridge');
     const unlisten = await onDownloadProgress((event) => {
       setDownloadPercent(event.percent);
       const p = event.phase;

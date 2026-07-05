@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { SessionListItem } from '../../lib/tauri-bridge';
+import { SessionListItem } from '../../lib/bridge';
 import { SessionItem } from './SessionItem';
 import { useT } from '../../lib/i18n';
 

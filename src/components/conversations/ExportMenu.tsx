@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { bridge } from '../../lib/tauri-bridge';
+import { bridge } from '../../lib/bridge';
 import { save } from '@tauri-apps/plugin-dialog';
 import { useT } from '../../lib/i18n';
 

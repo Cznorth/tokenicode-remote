@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { bridge } from '../lib/tauri-bridge';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { bridge } from '../lib/bridge';
+import { isTauriRuntime } from '../lib/bridge/runtime';
 import { isTreeDragActive } from '../lib/drag-state';
 import { useSettingsStore } from '../stores/settingsStore';
 import { useFileStore } from '../stores/fileStore';
@@ -217,8 +217,12 @@ export function useFileAttachments() {
   const lastDropRef = useRef<{ time: number; key: string }>({ time: 0, key: '' });
 
   useEffect(() => {
+    if (!isTauriRuntime()) return;
+
     let unlisten: (() => void) | undefined;
-    getCurrentWindow().onDragDropEvent((event) => {
+    void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
+      getCurrentWindow()
+        .onDragDropEvent((event) => {
       const { type } = event.payload;
 
       if (type === 'over' || type === 'enter') {
@@ -298,8 +302,17 @@ export function useFileAttachments() {
           }
         }
       }
-    }).then((fn) => { unlisten = fn; });
-    return () => { unlisten?.(); };
+        })
+        .then((fn) => {
+          unlisten = fn;
+        })
+        .catch((err) => {
+          console.warn('[useFileAttachments] Tauri drag-drop unavailable:', err);
+        });
+    });
+    return () => {
+      unlisten?.();
+    };
   }, []);
 
   const removeFile = useCallback((id: string) => {

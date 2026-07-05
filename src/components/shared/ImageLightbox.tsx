@@ -1,6 +1,6 @@
 import { useEffect, useCallback } from 'react';
 import { create } from 'zustand';
-import { bridge } from '../../lib/tauri-bridge';
+import { bridge } from '../../lib/bridge';
 
 /* ================================================================
    Lightbox store — global state for the image lightbox overlay

@@ -1267,9 +1267,24 @@ thead {
   contain-intrinsic-size: auto 48px;
 }
 
-/* Scroll containers that don't need size containment from children */
+/* Web shell: single viewport, inner panes scroll */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Scroll containers — avoid layout containment that breaks flex + wheel scroll */
 .chat-scroll-container {
-  contain: layout style;
+  contain: style;
 }
 
 /* GPU-composited animations only use transform/opacity,

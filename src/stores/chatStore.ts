@@ -134,6 +134,8 @@ export interface SessionMeta {
     overageStatus?: string;
     overageDisabledReason?: string;
   }>;
+  /** Last api_retry attempt number shown in chat (dedupe system bubbles) */
+  apiRetryLastShownAttempt?: number;
 }
 
 export type SessionStatus = 'idle' | 'running' | 'completed' | 'error';

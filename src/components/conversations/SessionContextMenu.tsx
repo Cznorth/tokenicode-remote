@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { SessionListItem } from '../../lib/tauri-bridge';
+import { SessionListItem } from '../../lib/bridge';
 import { useT } from '../../lib/i18n';
 
 interface SessionContextMenuProps {

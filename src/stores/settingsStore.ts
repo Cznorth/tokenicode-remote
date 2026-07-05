@@ -467,7 +467,7 @@ useSettingsStore.subscribe((state, prevState) => {
 
   // Dynamically import to avoid circular deps
   Promise.all([
-    import('../lib/tauri-bridge'),
+    import('../lib/bridge'),
     import('./chatStore'),
   ]).then(([{ bridge }, { getActiveTabState }]) => {
     const stdinId = getActiveTabState().sessionMeta.stdinId;

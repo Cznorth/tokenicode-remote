@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { bridge, onLocalModelPullProgress, type LocalModelInfo } from '../../lib/tauri-bridge';
+import { bridge, onLocalModelPullProgress, type LocalModelInfo } from '../../lib/bridge';
 import { stripAnsi } from '../../lib/strip-ansi';
 import { useProviderStore } from '../../stores/providerStore';
 

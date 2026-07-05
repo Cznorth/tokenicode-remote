@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { bridge, type ClaudePluginInfo } from '../../lib/tauri-bridge';
+import { bridge, type ClaudePluginInfo } from '../../lib/bridge';
 import { useSettingsStore } from '../../stores/settingsStore';
 
 type InstallScope = 'user' | 'project' | 'local';

@@ -8,7 +8,7 @@ import {
   getContextWindowForModel,
   type ThinkingLevel,
 } from '../../stores/settingsStore';
-import { bridge, onClaudeStream, onClaudeStderr, onSessionExit, onPermissionRequest, type UnifiedCommand, type PermissionRequest } from '../../lib/tauri-bridge';
+import { bridge, onClaudeStream, onClaudeStderr, onSessionExit, onPermissionRequest, type UnifiedCommand, type PermissionRequest } from '../../lib/bridge';
 import { ModelSelector } from './ModelSelector';
 import { ModeSelector } from './ModeSelector';
 import { FileUploadChips } from './FileUploadChips';
@@ -31,7 +31,7 @@ import { PlanReviewCard } from './PlanReviewCard';
 import { PermissionCard } from './PermissionCard';
 import { QuestionCard } from './QuestionCard';
 import { TiptapEditor, type TiptapEditorHandle } from './TiptapEditor';
-import { open } from '@tauri-apps/plugin-dialog';
+import { isTauriRuntime } from '../../lib/bridge/runtime';
 // drag-state import removed — tree drag handled by ChatPanel
 
 /** Thinking effort level configuration data */
@@ -375,6 +375,15 @@ export function InputBar() {
   const handlePickWorkingDirectory = useCallback(async () => {
     if (isRunning) return;
     try {
+      if (!isTauriRuntime()) {
+        const path = window.prompt(
+          t('input.selectFolder') + '\n\n输入电脑上的项目绝对路径：',
+          workingDirectory || '',
+        );
+        if (path?.trim()) useSettingsStore.getState().setWorkingDirectory(path.trim());
+        return;
+      }
+      const { open } = await import('@tauri-apps/plugin-dialog');
       const selected = await open({
         directory: true,
         multiple: false,
@@ -1123,7 +1132,7 @@ export function InputBar() {
         const liveThinkingSetting = useSettingsStore.getState().thinkingLevel;
         const liveContextWindowMode = useSettingsStore.getState().contextWindowMode;
         const liveThinkingLevel = resolveThinkingLevelForProvider(selectedModel, liveThinkingSetting);
-        const liveProviderId = useProviderStore.getState().activeProviderId || null;
+        const liveProviderId = useProviderStore.getState().activeProviderId ?? undefined;
         const liveResolvedModel = resolveModelForProvider(selectedModel);
         const liveContextWindow = getContextWindowForModel(liveResolvedModel, liveContextWindowMode);
         console.log('[TOKENICODE:session] starting session', { cwd, stdinId: preGeneratedId, mode: liveSessionMode, provider: liveProviderId });
@@ -1135,7 +1144,7 @@ export function InputBar() {
           resume_session_id: existingSessionId || undefined,
           thinking_level: liveThinkingLevel,
           session_mode: (liveSessionMode === 'ask' || liveSessionMode === 'plan') ? liveSessionMode : undefined,
-          provider_id: liveProviderId || undefined,
+          provider_id: liveProviderId,
           context_window: liveContextWindow,
           permission_mode: mapSessionModeToPermissionMode(liveSessionMode),
         });

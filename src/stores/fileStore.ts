@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { bridge, FileNode, RecentProject } from '../lib/tauri-bridge';
+import { bridge, FileNode, RecentProject } from '../lib/bridge';
+import { isTauriRuntime } from '../lib/bridge/runtime';
 
 export type FileChangeKind = 'created' | 'modified' | 'removed';
 export type PreviewMode = 'preview' | 'source' | 'edit';
@@ -87,13 +88,17 @@ export const useFileStore = create<FileState>()((set, get) => ({
     if (!path) return;
     const prevRoot = get().rootPath;
     const isNewDir = path !== prevRoot;
-    // Always show loading on first load or directory change
     set({
       rootPath: path,
       isLoading: true,
-      // Clear stale tree immediately when switching directories
       ...(isNewDir ? { tree: [] } : {}),
     });
+    if (!isTauriRuntime()) {
+      if (get().rootPath === path) {
+        set({ tree: [], isLoading: false, changedFiles: new Map(), directoryMissing: false });
+      }
+      return;
+    }
     try {
       const tree = await bridge.readFileTree(path, 8);
       // Guard: only apply if rootPath hasn't changed during async load

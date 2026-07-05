@@ -9,6 +9,8 @@ import { ProviderTab } from './ProviderTab';
 import { CliTab } from './CliTab';
 import { McpTab } from './McpTab';
 import { LocalModelsTab } from './LocalModelsTab';
+import { getCapabilities } from '../../lib/bridge';
+import { isTauriRuntime } from '../../lib/bridge/runtime';
 
 type SettingsTab = 'general' | 'provider' | 'cli' | 'localModels' | 'mcp';
 
@@ -60,7 +62,18 @@ const TAB_ITEMS: { id: SettingsTab; labelKey: string }[] = [
 export function SettingsPanel() {
   const t = useT();
   const toggleSettings = useSettingsStore((s) => s.toggleSettings);
+  const caps = getCapabilities();
+  const visibleTabs = TAB_ITEMS.filter((tab) => {
+    if (caps.fullDesktopShell) return true;
+    return tab.id === 'general' || tab.id === 'provider';
+  });
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+
+  useEffect(() => {
+    if (!visibleTabs.some((tab) => tab.id === activeTab)) {
+      setActiveTab(visibleTabs[0]?.id ?? 'general');
+    }
+  }, [activeTab, visibleTabs]);
 
   // Close on Escape
   useEffect(() => {
@@ -104,7 +117,7 @@ export function SettingsPanel() {
         <div className="flex flex-1 min-h-0">
           {/* Tab sidebar */}
           <nav className="w-[160px] border-r border-border-subtle px-2 py-4 space-y-1 flex-shrink-0">
-            {TAB_ITEMS.map((tab) => (
+            {visibleTabs.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
@@ -128,14 +141,18 @@ export function SettingsPanel() {
           <div className="flex-1 overflow-y-auto px-8 py-6">
             {activeTab === 'general' && <GeneralTab />}
             {activeTab === 'provider' && <ProviderTab />}
-            {activeTab === 'cli' && <CliTab />}
-            {activeTab === 'localModels' && <LocalModelsTab />}
-            {activeTab === 'mcp' && <McpTab />}
+            {activeTab === 'cli' && caps.localCliSetup && <CliTab />}
+            {activeTab === 'localModels' && caps.localCliSetup && <LocalModelsTab />}
+            {activeTab === 'mcp' && caps.mcpPanel && <McpTab />}
           </div>
         </div>
 
         {/* Footer: version + update */}
-        <SettingsFooter />
+        {isTauriRuntime() ? <SettingsFooter /> : (
+          <div className="px-6 py-3 border-t border-border-subtle text-xs text-text-tertiary flex-shrink-0">
+            Web 远程模式 · Provider 配置在电脑端 <code className="text-[10px]">~/.tokenicode/providers.json</code> 同步
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,5 +1,7 @@
+mod cc_switch;
 mod commands;
 mod protocol;
+mod remote;
 
 use commands::{ManagedProcess, ProcessManager, SessionInfo, StartSessionParams, StdinManager};
 // protocol module kept for ControlRequest (send_control_request) and tests
@@ -776,14 +778,14 @@ fn safe_data_dir() -> Result<std::path::PathBuf, String> {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ModelMapping {
+pub(crate) struct ModelMapping {
     tier: String,
     provider_model: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ApiProvider {
+pub(crate) struct ApiProvider {
     id: String,
     name: String,
     base_url: String,
@@ -799,7 +801,7 @@ struct ApiProvider {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ProvidersFile {
+pub(crate) struct ProvidersFile {
     version: u32,
     active_provider_id: Option<String>,
     providers: Vec<ApiProvider>,
@@ -822,12 +824,26 @@ fn providers_path() -> Result<std::path::PathBuf, String> {
 #[tauri::command]
 fn load_providers() -> Result<ProvidersFile, String> {
     let path = providers_path()?;
-    if !path.exists() {
-        return Ok(ProvidersFile::default());
+    let tokenicode = if path.exists() {
+        let data =
+            std::fs::read_to_string(&path).map_err(|e| format!("Cannot read providers: {}", e))?;
+        serde_json::from_str(&data).map_err(|e| format!("Cannot parse providers: {}", e))?
+    } else {
+        ProvidersFile::default()
+    };
+
+    if !tokenicode.providers.is_empty() {
+        return Ok(tokenicode);
     }
-    let data =
-        std::fs::read_to_string(&path).map_err(|e| format!("Cannot read providers: {}", e))?;
-    serde_json::from_str(&data).map_err(|e| format!("Cannot parse providers: {}", e))
+
+    match cc_switch::load_providers_from_cc_switch() {
+        Ok(cc) if !cc.providers.is_empty() => Ok(cc),
+        Ok(_) => Ok(tokenicode),
+        Err(e) => {
+            eprintln!("[load_providers] CC Switch: {}", e);
+            Ok(tokenicode)
+        }
+    }
 }
 
 #[tauri::command]
@@ -1053,20 +1069,35 @@ async fn test_provider_connection(
 }
 
 /// Resolve provider env vars and CLI args from a provider_id.
+/// When `provider_id` is None, uses `active_provider_id` from providers.json / CC Switch.
 /// Returns (extra_env, keys_to_remove, extra_args).
 fn resolve_provider_env(
     provider_id: Option<&str>,
 ) -> Result<(HashMap<String, String>, Vec<String>, Vec<String>), String> {
-    let Some(pid) = provider_id else {
+    let providers_file = load_providers()?;
+    let pid = provider_id
+        .map(|s| s.to_string())
+        .or(providers_file.active_provider_id.clone());
+    let Some(pid) = pid else {
         return Ok((HashMap::new(), vec![], vec![]));
     };
 
-    let providers_file = load_providers()?;
     let provider = providers_file
         .providers
         .iter()
         .find(|p| p.id == pid)
         .ok_or_else(|| format!("Provider '{}' not found", pid))?;
+
+    eprintln!(
+        "[TOKENICODE] resolve_provider_env: id={} name={} base_url={}",
+        provider.id,
+        provider.name,
+        if provider.base_url.is_empty() {
+            "(inherit)"
+        } else {
+            &provider.base_url
+        }
+    );
 
     let mut env = HashMap::new();
 
@@ -1123,6 +1154,8 @@ fn resolve_provider_env(
     if !is_native_anthropic {
         env.entry("CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS".to_string())
             .or_insert_with(|| "1".to_string());
+        // CC Switch / shell may set AUTH_TOKEN; third-party gateways need x-api-key only.
+        keys_to_remove.push("ANTHROPIC_AUTH_TOKEN".to_string());
     }
 
     // No extra CLI args needed — env vars set on the process take precedence.
@@ -1139,6 +1172,16 @@ async fn start_claude_session(
     app: AppHandle,
     state: State<'_, ProcessManager>,
     stdin_mgr: State<'_, StdinManager>,
+    params: StartSessionParams,
+) -> Result<SessionInfo, String> {
+    let events = remote::SessionEventConfig::Tauri(app);
+    start_claude_session_impl(events, state.inner(), stdin_mgr.inner(), params).await
+}
+
+async fn start_claude_session_impl(
+    events: remote::SessionEventConfig,
+    state: &ProcessManager,
+    stdin_mgr: &StdinManager,
     params: StartSessionParams,
 ) -> Result<SessionInfo, String> {
     let session_id = params
@@ -1300,8 +1343,7 @@ async fn start_claude_session(
     }
 
     // Auto-detect and inject proxy env vars into CLI subprocess.
-    // GUI apps launched from Finder/Dock don't inherit shell proxy settings.
-    // Detection order: login shell > macOS system proxy > local port probing.
+    // GUI apps / Windows services may not inherit shell proxy settings.
     #[cfg(not(target_os = "windows"))]
     {
         let proxy_env = login_shell_proxy_env();
@@ -1312,15 +1354,22 @@ async fn start_claude_session(
         }
     }
 
-    // If still no proxy env vars, try system proxy + port probing
+    // If still no proxy env vars, try system proxy + port probing.
+    // Skip for third-party ANTHROPIC_BASE_URL (CC Switch grok etc.): TUI often talks
+    // to the gateway directly; forcing 127.0.0.1:7890 breaks LAN/HTTP gateways (502).
     {
+        let base = resolved_env
+            .get("ANTHROPIC_BASE_URL")
+            .map(|s| s.to_lowercase())
+            .unwrap_or_default();
+        let third_party_base = !base.is_empty() && !base.contains("api.anthropic.com");
         let has_proxy = resolved_env.keys().any(|k| {
             let kl = k.to_lowercase();
             kl == "https_proxy" || kl == "http_proxy" || kl == "all_proxy"
         });
-        if !has_proxy {
-            // resolve_proxy_url checks: process env > system proxy > login shell > port probing
+        if !has_proxy && !third_party_base {
             if let Some(url) = resolve_proxy_url() {
+                eprintln!("[TOKENICODE] auto-inject proxy for CLI: {}", url);
                 for key in &["https_proxy", "http_proxy", "HTTPS_PROXY", "HTTP_PROXY"] {
                     resolved_env.insert(key.to_string(), url.clone());
                 }
@@ -1329,6 +1378,10 @@ async fn start_claude_session(
                     resolved_env.insert("ALL_PROXY".to_string(), url.clone());
                 }
             }
+        } else if !has_proxy && third_party_base {
+            eprintln!(
+                "[TOKENICODE] skip auto-proxy (third-party ANTHROPIC_BASE_URL); set provider proxy in CC Switch if needed"
+            );
         }
     }
 
@@ -1524,21 +1577,15 @@ async fn start_claude_session(
         )
         .await;
 
-    // Helper: emit to the main webview using emit_to for reliable delivery
-    fn emit_to_frontend(app: &AppHandle, event: &str, payload: Value) -> Result<(), String> {
-        if let Err(e1) = app.emit_to("main", event, payload.clone()) {
-            // Fallback: use global emit
-            if let Err(e2) = app.emit(event, payload) {
-                return Err(format!("emit_to failed: {}, emit failed: {}", e1, e2));
-            }
-        }
-        Ok(())
-    }
+    let sink = events.sink_for(&session_id);
+
+    // Helper: emit to Tauri and/or remote WebSocket subscribers
+    let sink_for_stdout = sink.clone();
 
     // Spawn stdout reader — streams NDJSON to frontend, intercepts control_request
-    let app_clone = app.clone();
+    let sink_clone = sink_for_stdout.clone();
     let sid_clone = sid.clone();
-    let stdin_clone = stdin_mgr.inner().clone();
+    let stdin_clone = stdin_mgr.clone();
     let is_bypass = permission_mode == "bypassPermissions";
     tokio::spawn(async move {
         let stream_event = format!("claude:stream:{}", sid_clone);
@@ -1548,7 +1595,6 @@ async fn start_claude_session(
         let reader = BufReader::with_capacity(1024 * 1024, stdout);
         let mut lines = reader.lines();
         let mut line_count: u64 = 0;
-        let mut emit_fail_count: u32 = 0;
         let spawn_time = std::time::Instant::now();
         loop {
             let line = match lines.next_line().await {
@@ -1668,7 +1714,17 @@ async fn start_claude_session(
                                 "description": description,
                                 "tool_use_id": tool_use_id,
                             });
-                            let _ = emit_to_frontend(&app_clone, &stream_event, perm_payload);
+                            sink_clone.emit(&stream_event, perm_payload);
+                            // Remote clients also get a dedicated permission channel
+                            let perm_channel = format!("claude:permission_request:{}", sid_clone);
+                            let perm_ws = serde_json::json!({
+                                "request_id": request_id,
+                                "tool_name": tool_name,
+                                "input": input,
+                                "description": description,
+                                "tool_use_id": tool_use_id,
+                            });
+                            sink_clone.emit(&perm_channel, perm_ws);
                             continue; // Don't forward to stream as normal msg
                         }
                         "hook_callback" => {
@@ -1742,45 +1798,26 @@ async fn start_claude_session(
                     json
                 }
             };
-            if let Err(e) = emit_to_frontend(&app_clone, &stream_event, json_to_emit) {
-                emit_fail_count += 1;
-                eprintln!("[TOKENICODE] emit_to_frontend failed (#{emit_fail_count}): {e}");
-                // If emit fails repeatedly, the frontend is likely unreachable.
-                // Break the loop to trigger process_exit cleanup (#64).
-                if emit_fail_count >= 10 {
-                    eprintln!("[TOKENICODE:CRITICAL] {} consecutive emit failures — frontend unreachable, stopping stream", emit_fail_count);
-                    break;
-                }
-            } else {
-                emit_fail_count = 0;  // reset on success
-            }
+            sink_clone.emit(&stream_event, json_to_emit);
         }
-        // Emit process_exit on the stream channel (primary detection)
-        let _ = emit_to_frontend(
-            &app_clone,
+        sink_clone.emit(
             &stream_event,
             serde_json::json!({"type": "process_exit"}),
         );
-        // Also emit on the dedicated exit channel (backup detection via onSessionExit)
-        let _ = emit_to_frontend(
-            &app_clone,
+        sink_clone.emit(
             &format!("claude:exit:{}", sid_clone),
             serde_json::json!(null),
         );
-
-        // Notify frontend that session list may have changed
-        let _ = emit_to_frontend(&app_clone, "sessions:changed", serde_json::json!(null));
+        sink_clone.emit("sessions:changed", serde_json::json!(null));
     });
 
-    // Spawn stderr reader
-    let app_clone2 = app.clone();
+    let sink_stderr = sink.clone();
     let sid_clone2 = sid.clone();
     tokio::spawn(async move {
         let reader = BufReader::with_capacity(256 * 1024, stderr);
         let mut lines = reader.lines();
         while let Ok(Some(line)) = lines.next_line().await {
-            let _ = emit_to_frontend(
-                &app_clone2,
+            sink_stderr.emit(
                 &format!("claude:stderr:{}", sid_clone2),
                 serde_json::json!(line),
             );
@@ -1848,6 +1885,27 @@ async fn respond_permission(
     tool_use_id: Option<String>,
     updated_input: Option<Value>,
 ) -> Result<(), String> {
+    respond_permission_impl(
+        stdin_mgr.inner(),
+        session_id,
+        request_id,
+        allow,
+        message,
+        tool_use_id,
+        updated_input,
+    )
+    .await
+}
+
+async fn respond_permission_impl(
+    stdin_mgr: &StdinManager,
+    session_id: String,
+    request_id: String,
+    allow: bool,
+    message: Option<String>,
+    tool_use_id: Option<String>,
+    updated_input: Option<Value>,
+) -> Result<(), String> {
     let mut inner = serde_json::Map::new();
     if allow {
         inner.insert("behavior".into(), Value::String("allow".into()));
@@ -1883,6 +1941,15 @@ async fn respond_permission(
 #[tauri::command]
 async fn send_control_request(
     stdin_mgr: State<'_, StdinManager>,
+    session_id: String,
+    subtype: String,
+    payload: Value,
+) -> Result<(), String> {
+    send_control_request_impl(stdin_mgr.inner(), session_id, subtype, payload).await
+}
+
+async fn send_control_request_impl(
+    stdin_mgr: &StdinManager,
     session_id: String,
     subtype: String,
     payload: Value,
@@ -7494,6 +7561,193 @@ async fn set_dock_icon(app: AppHandle, png_base64: String) -> Result<(), String>
     Ok(())
 }
 
+/// Standalone remote API server entry (see `tokenicode-server` binary).
+pub async fn run_remote_server() -> Result<(), String> {
+    let addr = remote::default_listen_addr()?;
+    let state = std::sync::Arc::new(remote::RemoteState::new()?);
+    remote::serve(state, addr).await
+}
+
+pub async fn remote_api_start_session(
+    state: std::sync::Arc<remote::RemoteState>,
+    params: serde_json::Value,
+) -> Result<SessionInfo, String> {
+    let params: StartSessionParams = serde_json::from_value(params)
+        .map_err(|e| format!("invalid start params: {}", e))?;
+    let events = remote::SessionEventConfig::Remote {
+        hub: state.streams.clone(),
+    };
+    start_claude_session_impl(
+        events,
+        state.process()?.as_ref(),
+        state.stdin()?.as_ref(),
+        params,
+    )
+    .await
+}
+
+pub async fn remote_api_send_stdin(
+    state: std::sync::Arc<remote::RemoteState>,
+    session_id: String,
+    message: String,
+) -> Result<(), String> {
+    let json_msg = serde_json::json!({
+        "type": "user",
+        "message": { "role": "user", "content": message }
+    });
+    state.stdin()?.send(&session_id, &json_msg.to_string()).await
+}
+
+pub async fn remote_api_send_raw_stdin(
+    state: std::sync::Arc<remote::RemoteState>,
+    session_id: String,
+    message: String,
+) -> Result<(), String> {
+    state.stdin()?.send(&session_id, &message).await
+}
+
+pub async fn remote_api_kill_session(
+    state: std::sync::Arc<remote::RemoteState>,
+    session_id: String,
+) -> Result<(), String> {
+    state.stdin()?.remove(&session_id).await;
+    state.process()?.remove(&session_id).await;
+    Ok(())
+}
+
+pub async fn remote_api_respond_permission(
+    state: std::sync::Arc<remote::RemoteState>,
+    session_id: String,
+    request_id: String,
+    allow: bool,
+    message: Option<String>,
+    tool_use_id: Option<String>,
+    updated_input: Option<Value>,
+) -> Result<(), String> {
+    respond_permission_impl(
+        state.stdin()?.as_ref(),
+        session_id,
+        request_id,
+        allow,
+        message,
+        tool_use_id,
+        updated_input,
+    )
+    .await
+}
+
+pub async fn remote_api_send_control(
+    state: std::sync::Arc<remote::RemoteState>,
+    session_id: String,
+    subtype: String,
+    payload: Value,
+) -> Result<(), String> {
+    send_control_request_impl(state.stdin()?.as_ref(), session_id, subtype, payload).await
+}
+
+pub async fn remote_api_list_active(
+    state: std::sync::Arc<remote::RemoteState>,
+) -> Result<Vec<String>, String> {
+    Ok(state.process()?.active_ids().await)
+}
+
+/// HTTP handler helper: providers file as JSON (api_key redacted).
+pub async fn remote_load_providers_redacted() -> Result<serde_json::Value, String> {
+    let file = load_providers()?;
+    let mut v = serde_json::to_value(file).map_err(|e| format!("serialize providers: {}", e))?;
+    if let Some(providers) = v.get_mut("providers").and_then(|p| p.as_array_mut()) {
+        for p in providers.iter_mut() {
+            if let Some(obj) = p.as_object_mut() {
+                if obj.contains_key("apiKey") {
+                    obj.insert("apiKey".into(), Value::String("".into()));
+                }
+                if obj.contains_key("api_key") {
+                    obj.insert("api_key".into(), Value::String("".into()));
+                }
+            }
+        }
+    }
+    Ok(v)
+}
+
+/// HTTP handler helper: session list as JSON array.
+pub async fn remote_list_sessions() -> Result<serde_json::Value, String> {
+    let sessions = list_sessions().await?;
+    Ok(serde_json::Value::Array(sessions))
+}
+
+/// HTTP handler: read session JSONL from path on the server machine.
+pub async fn remote_load_session(path: String) -> Result<serde_json::Value, String> {
+    let messages = load_session(path).await?;
+    Ok(serde_json::Value::Array(messages))
+}
+
+/// HTTP handler: server home directory (for path resolution in remote UI).
+pub async fn remote_get_home_dir() -> Result<String, String> {
+    dirs::home_dir()
+        .map(|p| p.to_string_lossy().into_owned())
+        .ok_or_else(|| "Cannot resolve home directory".to_string())
+}
+
+/// HTTP handler: file tree at path on the server machine.
+pub async fn remote_read_file_tree(path: String, depth: Option<u32>) -> Result<serde_json::Value, String> {
+    let nodes = read_file_tree(path, depth).await?;
+    serde_json::to_value(nodes).map_err(|e| e.to_string())
+}
+
+/// HTTP handler: recent projects on the server machine.
+pub async fn remote_list_recent_projects() -> Result<serde_json::Value, String> {
+    let projects = list_recent_projects().await?;
+    Ok(serde_json::Value::Array(projects))
+}
+
+/// HTTP handler: list immediate child directories (for remote folder picker).
+pub async fn remote_list_dir_entries(path: String) -> Result<serde_json::Value, String> {
+    let entries = list_dir_entries_for_picker(path).await?;
+    serde_json::to_value(entries).map_err(|e| e.to_string())
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+struct DirEntry {
+    name: String,
+    path: String,
+}
+
+async fn list_dir_entries_for_picker(path: String) -> Result<Vec<DirEntry>, String> {
+    let trimmed = path.trim();
+    let dir = if trimmed.is_empty() {
+        dirs::home_dir().ok_or_else(|| "Cannot resolve home directory".to_string())?
+    } else {
+        std::path::PathBuf::from(trimmed)
+    };
+
+    if !dir.exists() {
+        return Err("Directory does not exist".to_string());
+    }
+    if !dir.is_dir() {
+        return Err("Path is not a directory".to_string());
+    }
+
+    let mut entries: Vec<DirEntry> = vec![];
+    let read_dir = std::fs::read_dir(&dir).map_err(|e| format!("Cannot read directory: {}", e))?;
+    for entry in read_dir.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name == "node_modules" || name == "target" || name == ".git" {
+            continue;
+        }
+        entries.push(DirEntry {
+            name,
+            path: path.to_string_lossy().into_owned(),
+        });
+    }
+    entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    Ok(entries)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -7534,6 +7788,27 @@ pub fn run() {
 
             #[cfg(not(desktop))]
             let _ = app;
+
+            if std::env::var("TOKENICODE_REMOTE_ENABLE")
+                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                .unwrap_or(false)
+            {
+                let mut remote_state = remote::RemoteState::new()
+                    .map_err(|e| format!("remote server init: {}", e))?;
+                remote::attach_process_managers(
+                    &mut remote_state,
+                    ProcessManager::new(),
+                    StdinManager::new(),
+                );
+                let state = std::sync::Arc::new(remote_state);
+                if let Ok(addr) = remote::default_listen_addr() {
+                    tokio::spawn(async move {
+                        if let Err(e) = remote::serve(state, addr).await {
+                            eprintln!("[tokenicode-remote] {}", e);
+                        }
+                    });
+                }
+            }
 
             Ok(())
         })

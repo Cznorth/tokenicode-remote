@@ -381,6 +381,15 @@ export const bridge = {
   listRecentProjects: () =>
     invoke<RecentProject[]>('list_recent_projects'),
 
+  /** Flat directory listing for folder picker (desktop uses shallow file tree). */
+  listRemoteDirEntries: async (path?: string) => {
+    const base = path?.trim() || (await invoke<string>('get_home_dir'));
+    const nodes = await invoke<FileNode[]>('read_file_tree', { path: base, depth: 1 });
+    return nodes
+      .filter((n) => n.is_dir)
+      .map((n) => ({ name: n.name, path: n.path }));
+  },
+
   watchDirectory: (path: string) =>
     invoke<void>('watch_directory', { path }),
 

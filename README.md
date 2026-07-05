@@ -1,5 +1,48 @@
 # Tokenicode Remote
 
+## 电脑服务端 + 手机/浏览器远程（第一期骨架）
+
+架构方向：**Claude CLI、文件系统、Git 等在电脑上运行**；手机或浏览器通过 HTTP + WebSocket 连接电脑上的服务。
+
+### 启动电脑端 API 服务
+
+```bash
+cd src-tauri
+cargo run --bin tokenicode-server
+```
+
+环境变量（可选）：
+
+| 变量 | 说明 | 默认 |
+|------|------|------|
+| `TOKENICODE_REMOTE_PORT` | 监听端口 | `8787` |
+| `TOKENICODE_REMOTE_HOST` | 绑定地址（局域网可设为 `0.0.0.0`） | `127.0.0.1` |
+| `TOKENICODE_REMOTE_TOKEN` | Bearer 令牌；未设置时自动生成并写入 `~/.tokenicode/remote_token` | 自动生成 |
+| `TOKENICODE_REMOTE_ALLOW_LAN` | 允许绑定 `0.0.0.0`（需显式 `=1`） | 关 |
+| `TOKENICODE_REMOTE_CORS_ORIGINS` | 逗号分隔的浏览器 Origin 白名单（例 `http://192.168.1.5:1420`） | 无（仅同源/无 Origin 请求） |
+| `TOKENICODE_REMOTE_ENABLE=1` | 在 **Tauri 桌面** 启动时同时拉起内嵌 HTTP（进程管理与独立 `tokenicode-server` 不共享，手机请用二进制服务） | 关 |
+
+健康检查：`GET http://127.0.0.1:8787/api/health`
+
+### Web 客户端
+
+```bash
+pnpm install
+pnpm run build:web   # 或 pnpm dev --mode web
+```
+
+浏览器打开后先进入 **连接页**，填写电脑服务地址（如 `http://192.168.x.x:8787`）与可选令牌。
+
+### 前端 bridge
+
+业务代码统一从 `src/lib/bridge` 引用 `bridge` 与事件监听函数；桌面 Tauri 走 `invoke`，Web 走 `remote-bridge`（fetch + WebSocket）。
+
+**M2（当前）**：强制令牌、`/api/providers` 脱敏 `apiKey`、CORS 可配置；远程 `start/stdin/kill/permission/control` + WebSocket 流；Web 端 `getCapabilities()` 降级桌面功能；连接页必填 Token。
+
+**待做**：`list_recent_projects` 远程 API、桌面与内嵌服务共享 `ProcessManager`、`ServeDir` 静态资源、移动端抽屉布局精修。
+
+---
+
 ## 更新记录
 
 ### Tokenicode Remote（v0.10.12）

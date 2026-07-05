@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useProviderStore, type ApiProvider, type ModelMapping } from '../../stores/providerStore';
-import { bridge, type ConnectionTestResult } from '../../lib/tauri-bridge';
+import { bridge, type ConnectionTestResult } from '../../lib/bridge';
 import { useT } from '../../lib/i18n';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { PROVIDER_PRESETS } from '../../lib/provider-presets';

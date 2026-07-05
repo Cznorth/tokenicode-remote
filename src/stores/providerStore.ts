@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { bridge, type ProvidersFile } from '../lib/tauri-bridge';
+import { bridge, type ProvidersFile } from '../lib/bridge';
 import { normalizeProviderModelName } from '../lib/deepseek-models';
 
 export interface ModelMapping {
@@ -68,14 +68,14 @@ export const useProviderStore = create<ProviderState>()((set, get) => ({
     try {
       const data = await bridge.loadProviders();
 
-      // If providers.json is empty, try migrating from old settingsStore data
+      // Server fills from ~/.cc-switch/cc-switch.db when ~/.tokenicode/providers.json is empty.
+      // Only fall back to browser localStorage migration on desktop when still empty.
       if (data.providers.length === 0) {
         const migrated = migrateFromSettingsStore();
         if (migrated) {
           const normalized = normalizeProvider(migrated);
           data.providers = [normalized];
           data.activeProviderId = normalized.id;
-          // Save migrated data
           await bridge.saveProviders(data);
           console.log('[providerStore] Migrated old API settings to provider:', normalized.name);
         }
@@ -83,9 +83,14 @@ export const useProviderStore = create<ProviderState>()((set, get) => ({
 
       set({
         providers: (data.providers as ApiProvider[]).map(normalizeProvider),
-        activeProviderId: data.activeProviderId,
+        activeProviderId: data.activeProviderId ?? null,
         loaded: true,
       });
+      if (data.providers.length > 0 && !data.activeProviderId) {
+        console.warn(
+          '[providerStore] No active provider in server config; session start will use server default (CC Switch current).',
+        );
+      }
     } catch (e) {
       console.error('[providerStore] load failed:', e);
       set({ loaded: true });

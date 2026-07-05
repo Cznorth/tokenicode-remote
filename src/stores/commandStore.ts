@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { bridge, type UnifiedCommand } from '../lib/tauri-bridge';
+import { bridge, getCapabilities, type UnifiedCommand } from '../lib/bridge';
 
 interface CommandState {
   // All available commands (built-in + custom)
@@ -21,13 +21,17 @@ export const useCommandStore = create<CommandState>()((set) => ({
   activePrefix: null,
 
   fetchCommands: async (cwd?: string) => {
+    if (!getCapabilities().fullDesktopShell) {
+      set({ commands: [], isLoading: false });
+      return;
+    }
     set({ isLoading: true });
     try {
       const commands = await bridge.listAllCommands(cwd);
       set({ commands, isLoading: false });
     } catch (err) {
       console.error('[commandStore] fetchCommands failed:', err);
-      set({ isLoading: false });
+      set({ commands: [], isLoading: false });
     }
   },
 

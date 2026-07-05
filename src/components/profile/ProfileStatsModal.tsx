@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { bridge, ProfileStats } from '../../lib/tauri-bridge';
+import { bridge, ProfileStats } from '../../lib/bridge';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { displayDeepSeekModelName } from '../../lib/deepseek-models';
 

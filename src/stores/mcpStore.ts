@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { bridge } from '../lib/tauri-bridge';
+import { bridge } from '../lib/bridge';
 
 // --- Types ---
 

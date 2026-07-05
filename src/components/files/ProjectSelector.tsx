@@ -3,6 +3,8 @@ import { useFileStore } from '../../stores/fileStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useT } from '../../lib/i18n';
+import { getConfiguredBridgeMode } from '../../lib/bridge/runtime';
+import { useRemoteFolderPicker } from '../../hooks/useRemoteFolderPicker';
 
 /**
  * One-time project selector shown before a project is chosen.
@@ -10,6 +12,7 @@ import { useT } from '../../lib/i18n';
  */
 export function ProjectSelector() {
   const t = useT();
+  const { pickRemoteFolder, remoteFolderPicker } = useRemoteFolderPicker();
   const setWorkingDirectory = useSettingsStore((s) => s.setWorkingDirectory);
   const recentProjects = useFileStore((s) => s.recentProjects);
   const fetchProjects = useFileStore((s) => s.fetchRecentProjects);
@@ -19,6 +22,11 @@ export function ProjectSelector() {
   }, []);
 
   const handlePickFolder = useCallback(async () => {
+    if (getConfiguredBridgeMode() === 'remote') {
+      const path = await pickRemoteFolder(t('project.selectFolder'));
+      if (path) setWorkingDirectory(path);
+      return;
+    }
     const selected = await open({
       directory: true,
       multiple: false,
@@ -27,9 +35,10 @@ export function ProjectSelector() {
     if (selected) {
       setWorkingDirectory(selected as string);
     }
-  }, [setWorkingDirectory, t]);
+  }, [setWorkingDirectory, t, pickRemoteFolder]);
 
   return (
+    <>
     <div className="flex items-center gap-2 flex-wrap">
       {/* Browse folder chip */}
       <button
@@ -68,5 +77,7 @@ export function ProjectSelector() {
         </button>
       ))}
     </div>
+    {remoteFolderPicker}
+    </>
   );
 }

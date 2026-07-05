@@ -299,11 +299,11 @@ function CommandFeedbackMsg({ message }: Props) {
                 </div>
               ))}
             </div>
-          ) : (
+          ) : data.hasData === false ? (
             <div className="px-3 py-2 text-[11px] text-text-tertiary italic">
               {t('cmd.noSessionData')}
             </div>
-          )}
+          ) : null}
           {/* Hint */}
           {data.hint && (
             <div className="px-3 py-1.5 border-t border-border-subtle/50

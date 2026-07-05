@@ -17,8 +17,9 @@ import { useSessionStore } from '../../stores/sessionStore';
 import { useFileStore } from '../../stores/fileStore';
 import { useAgentStore } from '../../stores/agentStore';
 import { AgentPanel } from '../agents/AgentPanel';
-import { bridge, onClaudeStream, onClaudeStderr } from '../../lib/tauri-bridge';
-import { open } from '@tauri-apps/plugin-dialog';
+import { bridge, getCapabilities, onClaudeStream, onClaudeStderr } from '../../lib/bridge';
+import { getConfiguredBridgeMode, isTauriRuntime } from '../../lib/bridge/runtime';
+import { useRemoteFolderPicker } from '../../hooks/useRemoteFolderPicker';
 import { useT } from '../../lib/i18n';
 import { envFingerprint, resolveModelForProvider, resolveThinkingLevelForProvider } from '../../lib/api-provider';
 import { useProviderStore } from '../../stores/providerStore';
@@ -468,11 +469,15 @@ export function ChatPanel() {
   const sidebarOpen = useSettingsStore((s) => s.sidebarOpen);
   const toggleSidebar = useSettingsStore((s) => s.toggleSidebar);
   const toggleSecondaryPanel = useSettingsStore((s) => s.toggleSecondaryPanel);
+  const toggleSettings = useSettingsStore((s) => s.toggleSettings);
+  const caps = getCapabilities();
   const agentPanelOpen = useSettingsStore((s) => s.agentPanelOpen);
   const toggleAgentPanel = useSettingsStore((s) => s.toggleAgentPanel);
   const sessionMode = useSettingsStore((s) => s.sessionMode);
   const workingDirectory = useSettingsStore((s) => s.workingDirectory);
   const directoryMissing = useFileStore((s) => s.directoryMissing);
+  const showInputBar =
+    !!workingDirectory && (isTauriRuntime() ? !directoryMissing : true);
   const activeProvider = useProviderStore((s) => {
     if (!s.activeProviderId) return null;
     return s.providers.find((p) => p.id === s.activeProviderId) ?? null;
@@ -662,11 +667,12 @@ export function ChatPanel() {
   }, [partialThinking]);
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Top Bar — with extra top padding for macOS traffic lights */}
+    <div className="flex flex-col h-full min-h-0 overflow-hidden">
+      {/* Top Bar — compact on web remote (no macOS traffic lights) */}
       <div
-        className="flex items-center h-[68px] pt-[20px] px-5 border-b border-border-subtle
-        flex-shrink-0 bg-bg-chat cursor-default">
+        className={`flex items-center flex-shrink-0 px-4 sm:px-5 border-b border-border-subtle
+          bg-bg-chat cursor-default gap-2 min-h-0
+          ${caps.fullDesktopShell ? 'h-[68px] pt-[20px]' : 'h-12 py-0'}`}>
         {/* Show sidebar toggle when sidebar is not visible:
             either user closed it, or it's hidden by file preview mode */}
         {(!sidebarOpen || isFilePreviewMode) && (
@@ -754,8 +760,22 @@ export function ChatPanel() {
           tabId={selectedSessionId}
           sessionStatus={sessionStatus}
         />
-        <UpdateButton />
-        <ExportMenu sessionPath={currentSessionPath} />
+        {!caps.fullDesktopShell && (
+          <button
+            type="button"
+            onClick={toggleSettings}
+            className="p-1.5 rounded-lg hover:bg-bg-tertiary text-text-tertiary transition-smooth ml-1"
+            title={t('settings.title')}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <circle cx="8" cy="8" r="2" />
+              <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.41 1.41M11.54 11.54l1.41 1.41M3.05 12.95l1.41-1.41M11.54 4.46l1.41-1.41" />
+            </svg>
+          </button>
+        )}
+        {caps.fullDesktopShell && <UpdateButton />}
+        {caps.exportToDisk && <ExportMenu sessionPath={currentSessionPath} />}
+        {caps.fullDesktopShell && (
         <button onClick={toggleSecondaryPanel}
           className="p-1.5 rounded-lg hover:bg-bg-tertiary text-text-tertiary
             transition-smooth" title={t('chat.toggleFiles')}>
@@ -765,12 +785,17 @@ export function ChatPanel() {
             <path d="M10 2v12" />
           </svg>
         </button>
+        )}
       </div>
 
-      <div className="flex flex-1 min-h-0 relative">
+      <div className="flex flex-1 min-h-0 relative overflow-hidden">
       {/* Main chat area */}
-      <div className="flex flex-col flex-1 min-w-0">
-      <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto px-5 py-6 selectable chat-scroll-container">
+      <div className="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden">
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain px-5 py-6 selectable chat-scroll-container"
+      >
         {!workingDirectory && messages.length === 0 && !isStreaming ? (
           <WelcomeScreen />
         ) : messages.length === 0 && !isStreaming ? (
@@ -921,7 +946,7 @@ export function ChatPanel() {
       )}
 
       {/* Directory missing banner */}
-      {workingDirectory && directoryMissing && (
+      {workingDirectory && directoryMissing && isTauriRuntime() && (
         <div className="mx-4 mb-3 px-4 py-3 rounded-xl bg-status-warning/10 border border-status-warning/30
           flex items-center gap-3 text-sm text-text-secondary">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
@@ -933,6 +958,7 @@ export function ChatPanel() {
           <span className="flex-1">{t('project.directoryMissing')}</span>
           <button
             onClick={async () => {
+              const { open } = await import('@tauri-apps/plugin-dialog');
               const selected = await open({ directory: true, multiple: false, title: t('project.selectFolder') });
               if (selected) useSettingsStore.getState().setWorkingDirectory(selected as string);
             }}
@@ -946,7 +972,7 @@ export function ChatPanel() {
       )}
 
       {/* Input — only show when a project folder is selected and exists */}
-      {workingDirectory && !directoryMissing && <InputBar />}
+      {showInputBar && <InputBar />}
       </div>{/* end main chat area */}
 
       {/* Right-side plan panel (resizable) */}
@@ -1072,6 +1098,7 @@ async function startDraftSession(folderPath: string) {
 /** Welcome screen shown when no project folder is selected */
 function WelcomeScreen() {
   const t = useT();
+  const { pickRemoteFolder, remoteFolderPicker } = useRemoteFolderPicker();
   const setupCompleted = useSettingsStore((s) => s.setupCompleted);
   const recentProjects = useFileStore((s) => s.recentProjects);
   const fetchProjects = useFileStore((s) => s.fetchRecentProjects);
@@ -1079,6 +1106,17 @@ function WelcomeScreen() {
   useEffect(() => { fetchProjects(); }, []);
 
   const handlePickFolder = useCallback(async () => {
+    if (getConfiguredBridgeMode() === 'remote') {
+      const path = await pickRemoteFolder(t('project.selectFolder'));
+      if (path) startDraftSession(path);
+      return;
+    }
+    if (!isTauriRuntime()) {
+      const path = window.prompt(t('project.selectFolder') + '\n\n输入电脑上的项目绝对路径：');
+      if (path?.trim()) startDraftSession(path.trim());
+      return;
+    }
+    const { open } = await import('@tauri-apps/plugin-dialog');
     const selected = await open({
       directory: true,
       multiple: false,
@@ -1087,14 +1125,15 @@ function WelcomeScreen() {
     if (selected) {
       startDraftSession(selected as string);
     }
-  }, [t]);
+  }, [t, pickRemoteFolder]);
 
-  // Show SetupWizard if setup has not been completed
-  if (!setupCompleted) {
+  // Show SetupWizard if setup has not been completed (desktop only)
+  if (!setupCompleted && isTauriRuntime()) {
     return <SetupWizard />;
   }
 
   return (
+    <>
     <div className="flex flex-col items-center justify-center h-full text-center">
       {/* App icon — customizable AI avatar */}
       <AiAvatar size="w-20 h-20" rounded="rounded-3xl" className="mb-6 shadow-glow" />
@@ -1150,6 +1189,8 @@ function WelcomeScreen() {
         </div>
       )}
     </div>
+    {remoteFolderPicker}
+    </>
   );
 }
 
